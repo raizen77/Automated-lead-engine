@@ -85,5 +85,6 @@ export default async (request) => {
 };
 
 export const config = {
+  path: "/.netlify/functions/cleaning-lead",
   rateLimit: { action: "rate_limit", aggregateBy: ["ip"], windowSize: 60, windowLimit: 10 }
 };

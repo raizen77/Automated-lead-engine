@@ -1,0 +1,8 @@
+# Static HTML/CSS/JS templates — no framework, package manager or build step.
+[build]
+  # Nothing to compile; Netlify publishes the files as-is.
+  command = ""
+  # Landing pages live in website/cleaning/ and website/hvac/ and share website/shared/.
+  publish = "website"
+  # Serverless lead-intake function (cleaning-lead.mjs), no npm dependencies.
+  functions = "netlify/functions"

@@ -19,23 +19,32 @@ Working branch: `audit/clean-v1-review`
 - Added bounded field lengths and a request-body size check.
 - Added a hidden honeypot for basic bot submissions.
 - Added a 10-second Make webhook timeout and safe user-facing upstream failure responses.
-- Added a per-IP rate-limit configuration with the cleaning function path.
+- Added a per-IP rate-limit configuration with the cleaning function path. This still needs verification on a deployed Netlify function.
 - Reformatted the shared frontend JavaScript for maintainability.
-- Added a persistent browser request ID that is retained on failed submissions and cleared only after success. This is the client-side half of duplicate protection; the Make-side persistent check must be fully wired and tested before describing duplicate protection as complete.
+- Added a persistent browser request ID that is retained on failed submissions and cleared only after success.
 - Added Node built-in unit tests for validation and extended GitHub Actions to run them. No third-party test packages are needed.
 - Corrected the phone input pattern so spaces are accepted.
 - Kept the existing Python HTML template checker because it is active CI code, not dead code.
 
-## Duplicate protection status
+## Make duplicate protection
 
-A Make Data Store and its record structure were created for request-idempotency. The intended scenario flow is:
+A Make Data Store (`Cleaning Lead Idempotency`) and its record structure were created with `request_id` and `created_at` fields.
 
-1. Receive webhook.
-2. Check whether request_id already exists.
-3. If it is new, record the ID, then proceed to Google Sheets, Claude, row update and Gmail.
-4. If it already exists, stop without creating another lead.
+Current intended flow:
+1. Receive the webhook.
+2. Check whether `request_id` already exists.
+3. Pass only requests where the ID does not exist to the Add/replace record module.
+4. Add/replace the record using `request_id` as the Data Store key, then continue to Google Sheets, Claude, row update and Gmail.
+5. A repeated ID is stopped by the filter before Sheets, Claude and Gmail.
 
-The Make modules have been added but the filter and route wiring still require completion and an end-to-end test. Until that is done, persistent duplicate prevention is NOT production-ready. Scenario remains deactivated.
+The Add/replace module mapping was corrected to map the key and record fields in the module's flat mapper:
+- `key` = `{{1.request_id}}`
+- `request_id` = `{{1.request_id}}`
+- `created_at` = `{{now}}`
+
+The filter on that module passes only when `{{6.exist}}` equals false. Sequential processing is enabled to reduce concurrent duplicate races.
+
+The Make scenario was briefly activated for the planned test window, then deactivated. No test payload was sent during that window. Therefore, the configuration is wired but end-to-end duplicate prevention is NOT yet verified and must not be described as production-ready.
 
 ## Dead-code review
 
@@ -43,7 +52,7 @@ No clearly dead application modules were identified in the reviewed repository. 
 
 ## Database and cost decision
 
-Do not add Supabase/Postgres for this V1. Google Sheets remains the lead register; Make Data Store is used only for a small idempotency key ledger (1 MB reserved) if the scenario wiring is completed. AI runs in Make, not on Netlify. Netlify should serve static pages and validate/forward form submissions only.
+Do not add Supabase/Postgres for this V1. Google Sheets remains the lead register; Make Data Store is used only for a small idempotency key ledger (1 MB reserved). AI runs in Make, not on Netlify. Netlify should serve static pages and validate/forward form submissions only.
 
 Cost controls:
 - Keep frontend static and avoid a framework/build pipeline.
@@ -53,6 +62,11 @@ Cost controls:
 - Avoid repeated deploys and keep Make off outside controlled tests.
 - Keep the Make scenario deactivated unless a test is explicitly being run.
 
-## Verification limits
+## Verification
 
-Source changes are on this branch only; no merge to main and no Netlify deploy from this branch. Unit tests have been added but must pass in GitHub Actions before merge. The Make idempotency path is incomplete and must be verified before production use. No live lead was submitted during this audit.
+- GitHub Actions passed for the code branch's current commit, including the Node validation tests and Python template checker.
+- Google Sheets and Gmail Make connections report healthy.
+- Make scenario configuration is wired and currently deactivated.
+- The webhook schema includes `request_id`.
+- End-to-end tests for a new request and replayed duplicate remain outstanding because a webhook POST cannot be originated through the connected tools in this session. A dummy form submission is required to verify Data Store, Sheets, Claude and Gmail together.
+- Source changes remain on the audit branch. Nothing has been merged into `main`.

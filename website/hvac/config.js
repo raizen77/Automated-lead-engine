@@ -1,0 +1,2 @@
+// Replace every example value with facts supplied and approved by the business owner.
+window.LEAD_ENGINE_CONFIG={name:"Your HVAC Company",phone:"",email:"",formEndpoint:"",successMessage:"Thanks. Your service request has been received; the team will follow up."};

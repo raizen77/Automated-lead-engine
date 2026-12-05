@@ -1,51 +1,58 @@
 # Cleaning V1 code and architecture audit
 
 Audit date: 2026-12-05
-Base: `main` at `9ab02f1571688280bad4c455550acc810e5b3865`
+Base branch: `main`
 Working branch: `audit/clean-v1-review`
 
-## Architecture found in the repository
+## Architecture
 
 - Frontend: static HTML, CSS and browser JavaScript under `website/`.
-- Backend: one Netlify Function, `netlify/functions/cleaning-lead.mjs`, written in JavaScript (ES modules / Node runtime).
-- Automation: Make receives the validated cleaning lead, writes Google Sheets, asks Claude for an internal summary, updates the sheet and emails staff.
-- Current lead storage: Google Sheets. No application database is configured in this repository.
-- HVAC is a visual/demo template only: `website/hvac/config.js` has an empty `formEndpoint`, and there is no HVAC backend function.
-- Python is not part of the production application. It is used by `tests/check_templates.py` for a lightweight HTML check and appears in the README only as a local static-file server command.
+- Backend: Netlify Function in JavaScript ES modules at `netlify/functions/cleaning-lead.mjs`.
+- Automation: Make receives the cleaning lead, writes Google Sheets, asks Claude for an internal summary, updates the same row and emails staff.
+- Lead store: Google Sheets. No application database is required for the current small-volume V1.
+- HVAC: visual/demo template only; its config has no form endpoint and no HVAC backend function.
+- Python: used only by the GitHub Actions template checker (`tests/check_templates.py`). It is not part of the deployed website, Netlify Function, or Make/Claude runtime.
 
-## Findings
+## Changes on this branch
 
-### Fixed on this branch
-- Added an explicit `path` to the cleaning function's rate-limit config. Netlify's function rate-limit documentation requires a path to be set.
-- Kept the rule scoped to the cleaning intake endpoint and retained the per-IP aggregation and 10 requests / 60 seconds limit.
+- Added a pure `validateLead` function and strict validation for required fields, email, US ZIP, phone, allowed service/frequency/home-size options, consent and real calendar dates.
+- Added bounded field lengths and a request-body size check.
+- Added a hidden honeypot for basic bot submissions.
+- Added a 10-second Make webhook timeout and safe user-facing upstream failure responses.
+- Added a per-IP rate-limit configuration with the cleaning function path.
+- Reformatted the shared frontend JavaScript for maintainability.
+- Added a persistent browser request ID that is retained on failed submissions and cleared only after success. This is the client-side half of duplicate protection; the Make-side persistent check must be fully wired and tested before describing duplicate protection as complete.
+- Added Node built-in unit tests for validation and extended GitHub Actions to run them. No third-party test packages are needed.
+- Corrected the phone input pattern so spaces are accepted.
+- Kept the existing Python HTML template checker because it is active CI code, not dead code.
 
-### Improvements recommended before production
-1. Add automated tests for backend input validation, consent, date validity, bot honeypot behavior and upstream Make failures. Current CI only checks template HTML.
-2. Add a real idempotency mechanism before claiming duplicate protection. A disabled submit button only prevents accidental repeated clicks while the same page is open; it does not stop refresh/retry or concurrent duplicate requests.
-3. Improve the frontend JavaScript formatting. `website/shared/main.js` is compressed into one line, which makes maintenance and debugging harder. This is maintainability debt, not dead code.
-4. Validate calendar dates strictly (not just a date-shaped string plus `Date.parse`).
-5. Confirm the rate-limit rule appears in the Netlify deploy's post-processing logs after the next planned deploy. Do not deploy repeatedly just to inspect it.
-6. Keep HVAC intake disabled until its own validated backend and Make scenario are deliberately configured.
+## Duplicate protection status
+
+A Make Data Store and its record structure were created for request-idempotency. The intended scenario flow is:
+
+1. Receive webhook.
+2. Check whether request_id already exists.
+3. If it is new, record the ID, then proceed to Google Sheets, Claude, row update and Gmail.
+4. If it already exists, stop without creating another lead.
+
+The Make modules have been added but the filter and route wiring still require completion and an end-to-end test. Until that is done, persistent duplicate prevention is NOT production-ready. Scenario remains deactivated.
 
 ## Dead-code review
 
-No clearly dead application modules were identified in the reviewed tree. The `.gitkeep` files are empty directory placeholders, not executable dead code. Documentation and the Python template check are in use. Do not delete them as cleanup.
+No clearly dead application modules were identified in the reviewed repository. `.gitkeep` files are empty directory placeholders. The Python template checker is used by CI. Do not delete either category as dead code.
 
-## Database decision
+## Database and cost decision
 
-A separate database is not required for this V1. Google Sheets currently acts as the small-volume lead register; Make handles workflow orchestration and Claude performs summarization. Add a database only when there is a concrete requirement such as reliable idempotency at scale, multi-client tenant isolation, access control, audit history, querying/reporting performance, or retention workflows that Sheets cannot handle safely.
+Do not add Supabase/Postgres for this V1. Google Sheets remains the lead register; Make Data Store is used only for a small idempotency key ledger (1 MB reserved) if the scenario wiring is completed. AI runs in Make, not on Netlify. Netlify should serve static pages and validate/forward form submissions only.
 
-For a small V1, avoid adding Supabase/Postgres solely because the product uses AI. AI processing does not itself require a database.
-
-## Cost controls
-
-- Keep pages static; do not add a frontend framework or a continuously running server.
-- Keep AI calls inside Make, not Netlify.
-- Keep Netlify Functions limited to validating and forwarding requests.
-- Avoid unnecessary deploys and deploy previews; batch changes and test locally / in GitHub CI first.
-- Keep Make scenarios off outside controlled tests; activate briefly only when an end-to-end test is needed, then deactivate and verify.
-- Track Netlify team credits and function compute usage before adding more server-side features.
+Cost controls:
+- Keep frontend static and avoid a framework/build pipeline.
+- No Python service or hosted backend server.
+- No AI inference on Netlify.
+- Batch changes and rely on GitHub CI before deployment.
+- Avoid repeated deploys and keep Make off outside controlled tests.
+- Keep the Make scenario deactivated unless a test is explicitly being run.
 
 ## Verification limits
 
-This is a source review, not a production load/security audit. No live lead was submitted, no Make scenario was activated, no Netlify deployment was triggered from this branch, and no database was created. The branch change has not been merged into `main`.
+Source changes are on this branch only; no merge to main and no Netlify deploy from this branch. Unit tests have been added but must pass in GitHub Actions before merge. The Make idempotency path is incomplete and must be verified before production use. No live lead was submitted during this audit.

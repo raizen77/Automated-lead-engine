@@ -28,23 +28,46 @@ Working branch: `audit/clean-v1-review`
 
 ## Make duplicate protection
 
-A Make Data Store (`Cleaning Lead Idempotency`) and its record structure were created with `request_id` and `created_at` fields.
+A Make Data Store (`Cleaning Lead Idempotency`) is used as a key-only idempotency ledger.
 
-Current intended flow:
+Current flow:
 1. Receive the webhook.
-2. Check whether `request_id` already exists.
-3. Pass only requests where the ID does not exist to the Add/replace record module.
-4. Add/replace the record using `request_id` as the Data Store key, then continue to Google Sheets, Claude, row update and Gmail.
-5. A repeated ID is stopped by the filter before Sheets, Claude and Gmail.
+2. Check whether the idempotency key already exists.
+3. Pass only requests where the key does not exist to the Add/replace record module.
+4. Add/replace a record using that key, then continue to Google Sheets, Claude, row update and Gmail.
+5. A repeated key is stopped by the filter before Sheets, Claude and Gmail.
 
-The Add/replace module mapping was corrected to map the key and record fields in the module's flat mapper:
-- `key` = `{{1.request_id}}`
-- `request_id` = `{{1.request_id}}`
-- `created_at` = `{{now}}`
+The idempotency key is `request_id` when present, otherwise `lead_uid`:
+- ExistRecord key = `{{ifempty(1.request_id; 1.lead_uid)}}`
+- AddRecord key = `{{ifempty(1.request_id; 1.lead_uid)}}`
+- The AddRecord filter passes only when `{{6.exist}}` equals false.
+- Sequential processing is enabled to reduce concurrent duplicate races.
 
-The filter on that module passes only when `{{6.exist}}` equals false. Sequential processing is enabled to reduce concurrent duplicate races.
+The fallback was needed because the latest received test request came from an older deployed form/backend version and did not include `request_id`. Its `lead_uid` was used successfully as the key. Newer branch code sends a persistent request ID across retries; the currently deployed production page has not yet been updated from the audit branch.
 
-The Make scenario was briefly activated for the planned test window, then deactivated. No test payload was sent during that window. Therefore, the configuration is wired but end-to-end duplicate prevention is NOT yet verified and must not be described as production-ready.
+## End-to-end test result
+
+A dummy cleaning inquiry was received while the scenario was inactive and queued. After the fallback key was configured, the scenario was activated to process it.
+
+Execution ID: `e8441cfd12884692b8eb683021936963`
+Status: `success`
+Duration: 5.078 seconds
+Operations: 7
+Credits: 7.95
+
+Verified module outcomes:
+- Webhook received the inquiry.
+- Data Store ExistRecord ran without error.
+- Data Store AddRecord created the key `CLN-20261205-B21DAB00`.
+- Google Sheets added the inquiry to `Sheet1!A8:N8`.
+- Claude generated a staff-facing summary and priority.
+- Google Sheets updated the same row with the AI summary.
+- Gmail send module returned a sent message ID.
+- No module reported an error.
+- Webhook queue returned to zero.
+- Scenario was deactivated after the run.
+
+Duplicate replay of the exact same payload was not executed: the connected Make tools in this session do not expose a replay action or a way to send an arbitrary HTTP POST. The duplicate check and key persistence are configured, but a second identical webhook delivery is still required to prove the filter stops the repeated request before Sheets and Gmail. Do not call duplicate prevention fully end-to-end verified until that replay check is done.
 
 ## Dead-code review
 
@@ -64,9 +87,8 @@ Cost controls:
 
 ## Verification
 
-- GitHub Actions passed for the code branch's current commit, including the Node validation tests and Python template checker.
+- GitHub Actions passed on the latest documentation commit; Node validation tests and the Python template checker are green.
 - Google Sheets and Gmail Make connections report healthy.
-- Make scenario configuration is wired and currently deactivated.
-- The webhook schema includes `request_id`.
-- End-to-end tests for a new request and replayed duplicate remain outstanding because a webhook POST cannot be originated through the connected tools in this session. A dummy form submission is required to verify Data Store, Sheets, Claude and Gmail together.
+- The latest Make execution completed successfully with all seven modules and no errors.
+- Make scenario is currently deactivated, with no incomplete executions and no queued webhook deliveries.
 - Source changes remain on the audit branch. Nothing has been merged into `main`.

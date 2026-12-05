@@ -21,6 +21,9 @@ python -m http.server 8000
 
 Then open `http://localhost:8000/website/cleaning/` or `http://localhost:8000/website/hvac/`.
 
+## Netlify deployment
+The repository's `netlify.toml` publishes the static pages from `website/` and deploys serverless functions from `netlify/functions/`. Pushes to `main` trigger production deployments. The cleaning intake function requires the site-level secret `CLEANING_MAKE_WEBHOOK_URL` in Netlify's function environment before live lead delivery can work. Never commit the webhook URL or other secrets to this repository.
+
 ## Important demo behavior
 The forms are not connected by default. Without a configured `formEndpoint`, submission displays a demo notice and sends/stores nothing. Configure and test a secure client-owned endpoint before production. Never place API keys or customer data in this repository.
 

@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 export default async (request) => {
   if (request.method !== "POST") {
     return Response.json({ error: "Method not allowed" }, { status: 405 });
@@ -29,7 +31,10 @@ export default async (request) => {
     return Response.json({ error: "Please enter a valid email and US ZIP code." }, { status: 400 });
   }
 
+  const uidPrefix = (Netlify.env.get("LEAD_UID_PREFIX") || "CLN").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "CLN";
+  const receivedDate = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const lead = {
+    lead_uid: `${uidPrefix}-${receivedDate}-${randomUUID().slice(0, 8).toUpperCase()}`,
     name: name.slice(0, 120),
     email: email.slice(0, 254),
     phone: phone.slice(0, 40),

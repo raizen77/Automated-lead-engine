@@ -23,7 +23,7 @@ Working branch: `migration/cloudflare-primary`
 4. Insert a new lead row in Google Sheets with `valueInputOption: RAW`.
 5. Record the request ID in the Data Store.
 6. Send a staff notification using HTML-escaped values.
-7. Return a final webhook response after the core steps complete.
+7. Return a final webhook response after the new-lead write and staff notification. Duplicate requests short-circuit after the duplicate lookup.
 
 Sequential processing is enabled to reduce races between duplicate lookup and idempotency recording. A bounded retry handler exists only on the duplicate lookup. The scenario is currently inactive, with zero incomplete executions and zero queued deliveries.
 
@@ -46,7 +46,7 @@ The workflow spans multiple services without a shared transaction:
 - A Sheet row can succeed while Data Store key creation fails; careless retry can create a duplicate row.
 - Data Store key creation can succeed while Gmail fails; duplicate requests will then be suppressed and staff notification must be recovered manually.
 - Sequential execution can block later webhook processing behind an incomplete execution, depending on Make's failure handling.
-- The final Webhook Response module now returns after the core Make steps. Duplicate-filtered requests short-circuit, and a Worker timeout can still happen before the response arrives.
+- The final Webhook Response module returns after the new-lead write and staff notification. Duplicate-filtered requests short-circuit. The Worker does not query Make's active state, so the intake feature flag must stay disabled unless Make is active and monitored; an inactive webhook may return a generic queue acknowledgement.
 - The webhook queue has a finite limit; do not leave a live form enabled while Make is inactive.
 - Rate limiting is approximate and location-dependent.
 - The live rate-limit threshold and updated Make flow have not yet been acceptance-tested after the latest hardening.

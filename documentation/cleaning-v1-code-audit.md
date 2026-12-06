@@ -8,59 +8,56 @@ Working branch: `migration/cloudflare-primary`
 - Frontend: static HTML/CSS/JS under `website/`.
 - Hosting and API: Cloudflare Worker in `worker/index.js`.
 - Validation: shared pure validator in `shared/cleaning-validation.mjs`.
-- Automation: Make instant webhook scenario.
+- Automation: one Make instant-webhook scenario, `Main Lead Automation System` (ID 7327269).
 - Lead register: Google Sheets.
 - Duplicate ledger: Make Data Store.
 - Staff alert: Gmail.
+- AI summary: Claude module in the current Make scenario; its error handler is configured to skip the summary and continue.
 - HVAC: static demo template only; no connected backend or automation.
-- AI summary: removed from the core V1 path to reduce credits and failure points. The separate AI guidance document is a future optional design only.
+- Netlify: disconnected from GitHub; legacy repository deployment files removed.
 
-## Current Make processing path
+## Inspected Make processing path
 
 1. Receive the Worker payload.
 2. Look up the request ID in the Data Store.
-3. Filter out duplicates and invalid/incomplete requests.
-4. Insert a new lead row in Google Sheets with `valueInputOption: RAW`.
-5. Record the request ID in the Data Store.
-6. Send a staff notification using HTML-escaped values.
-7. Return a final webhook response after the new-lead write and staff notification. Duplicate requests short-circuit after the duplicate lookup.
+3. For a new request, insert a lead row in Google Sheets with `valueInputOption: RAW`.
+4. Register the request ID in the Data Store.
+5. Generate the Claude lead summary; its error handler is intended to skip this optional step if Claude fails.
+6. Send the staff notification through Gmail.
 
-Sequential processing is enabled to reduce races between duplicate lookup and idempotency recording. A bounded retry handler exists only on the duplicate lookup. The scenario is currently inactive, with zero incomplete executions and zero queued deliveries.
+The inspected scenario is inactive, has zero incomplete executions, and its Google Sheets and Gmail connections report healthy.
 
-## Security checks and changes
+**Important integration blocker:** the current inspected scenario does not contain a final `Webhook Response` module. The Cloudflare Worker requires an explicit JSON completion acknowledgement with `created:true` or `duplicate:true`; it rejects a generic `200 Accepted`. Keep the scenario inactive and preview intake disabled until the response contract is added and tested for both new and duplicate requests.
+
+## Security checks in the Worker and site
 
 - Worker validates JSON shape and size, request UUID, required fields, email, US ZIP, phone, service type, frequency, home size, date and consent.
-- Honeypot is acknowledged without forwarding.
+- Honeypot submissions are acknowledged without forwarding.
 - Browser stores a request UUID across retries and clears it only after success.
-- Preview and production intake are explicitly disabled by default. The Worker returns HTTP 503 for valid leads until the environment flag is deliberately enabled.
+- Preview and production intake are explicitly disabled by default.
 - Rate limiter is applied after validation and fails closed with HTTP 503 if unavailable.
 - Google Sheets writes use RAW so customer strings cannot be interpreted as formulas.
-- Gmail raw HTML escapes all customer-controlled fields.
+- Gmail HTML fields use escaped customer-controlled values.
 - Webhook URL remains a Cloudflare secret and is not committed to source.
-- Worker requires Make's explicit JSON completion acknowledgement (`created:true` or `duplicate:true`); generic `200 Accepted` is not treated as success.
 - No customer data or credentials are stored in Git.
 
 ## Remaining risks
 
-The workflow spans multiple services without a shared transaction:
-
-- A Sheet row can succeed while Data Store key creation fails; careless retry can create a duplicate row.
-- Data Store key creation can succeed while Gmail fails; duplicate requests will then be suppressed and staff notification must be recovered manually.
+- The workflow spans multiple services without a shared transaction.
+- A Sheet row can be created and the Data Store key recorded before Claude/Gmail runs. If Gmail fails after the key is recorded, a normal retry may be suppressed; staff notification then needs manual recovery.
 - Sequential execution can block later webhook processing behind an incomplete execution, depending on Make's failure handling.
-- The final Webhook Response module returns after the new-lead write and staff notification. Duplicate-filtered requests short-circuit. The Worker does not query Make's active state, so the intake feature flag must stay disabled unless Make is active and monitored; an inactive webhook may return a generic queue acknowledgement.
+- The Worker does not query Make's active state. Keep the intake feature flag disabled unless the matching scenario is active and monitored.
 - The webhook queue has a finite limit; do not leave a live form enabled while Make is inactive.
-- The new flow writes the Data Store key after Gmail. A failure at that final key-write can cause a retry to add another Sheet row and send another email; request IDs in the Sheet allow staff to identify this partial-failure duplicate.
-- Rate limiting is approximate and location-dependent.
-- The live rate-limit threshold and updated Make flow have not yet been acceptance-tested after the latest hardening.
+- The Worker waits up to 10 seconds for Make's response. A timeout may occur while Make is still processing.
+- Cloudflare rate limiting is approximate and location-dependent, not a strict global quota.
 
 ## Cost and simplicity
 
-- No Supabase, Postgres, custom server or paid AI call is required for core V1.
-- Core flow is one Google Sheets row, one Data Store key and one staff email per accepted lead, plus the webhook trigger/duplicate lookup.
-- AI is deliberately excluded until the core workflow is proven and a client values the extra feature.
-- Keep Make inactive during development; enable intake only for a controlled test or real client service window.
-- A real client requires the instant-webhook scenario active while leads are expected. Idle activation does not run a scheduled polling loop, but confirm the client's Make plan/usage meter before launch.
+- No Supabase, Postgres or custom server is required for core V1.
+- The current scenario includes one Claude summary step. Its value and additional per-lead cost should be measured before client rollout.
+- Keep one Make scenario and avoid adding separate helper scenarios unless a tested requirement justifies them.
+- A real client requires client-owned or explicitly authorized connections, a client-specific webhook/secret and a verified notification recipient.
 
 ## Verification still required
 
-See `documentation/V1_READINESS_AUDIT.md` for the P0 acceptance plan. Do not merge PR #3 or use the preview with real customers until those checks pass.
+See `documentation/V1_READINESS_AUDIT.md`. Do not merge PR #3 or use the preview with real customers until the Worker/Make response contract, duplicate response, new-lead response, failure recovery and mobile behavior are verified.

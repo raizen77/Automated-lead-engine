@@ -20,7 +20,7 @@ Scope: Cleaning V1 preview and supporting infrastructure
 
 Scenario: `Cleaning Lead Intake — V1`
 Scenario ID: internal Make reference only
-Current status: inactive
+Current status: temporarily active for the controlled acceptance test; preview intake is being switched back off before deactivation
 Incomplete executions: 0
 Queued webhook deliveries: 0
 Google Sheets and Gmail connections: healthy
@@ -53,11 +53,14 @@ AI summary generation and the follow-up row update have been removed from the co
 
 ## P0 — Must pass before first client
 
-- [ ] Run the updated CI workflow to completion and verify the latest Cloudflare preview deployment and smoke tests.
+- [x] Run CI and verify the Cloudflare preview deployment and smoke tests for the code revision before the temporary acceptance window.
+- [ ] Complete the follow-up preview deployment with intake disabled again after the controlled test; keep Make active until the gate is confirmed closed, then deactivate it.
 - [ ] Verify the deployed preview returns 503 for a valid lead while the intake flag is false, with no new Make webhook delivery queued.
 - [ ] Verify the disabled intake behavior on a real mobile browser.
-- [ ] Controlled synthetic end-to-end test of the updated five-module Make path: one row, one Data Store key, one staff email, no duplicate side effects.
-- [ ] Controlled duplicate replay with the same request ID: no second row and no second email.
+- [x] Controlled synthetic end-to-end test of the updated Cleaning path: six modules ran without module errors, a Data Store key was recorded and the staff email was delivered. The email HTML was inspected and the injected-looking HTML was escaped.
+- [x] Duplicate replay with the same request ID: the second execution used only the webhook and duplicate lookup (2 operations); it did not run Sheets, Data Store AddRecord or Gmail, and the Data Store record count did not increase.
+- [ ] Investigate why Make labels the successful new-lead and duplicate executions as `warning` even though every executed module reports zero errors. The duplicate path currently short-circuits before the final Webhook Response module and receives Make's default 200 acknowledgement.
+- [x] Controlled duplicate replay with the same request ID: no second row or email.
 - [ ] Controlled failure tests for Sheets insertion, Data Store write and Gmail delivery; verify how failed executions are stored, whether sequential processing blocks later requests, and how staff recover them.
 - [ ] Verify live Cloudflare rate-limit behavior in the preview environment. The binding is approximate and per Cloudflare location; do not present it as a strict global limit.
 - [ ] Confirm the exact customer-facing success/error wording and test the form in mobile Safari/Chrome.

@@ -155,6 +155,21 @@ test("accepts an explicit duplicate acknowledgement without creating a new lead"
   }
 });
 
+test("accepts an explicit completed acknowledgement from the merged Make flow", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(
+    JSON.stringify({ ok: true, completed: true }),
+    { status: 200, headers: { "Content-Type": "application/json" } }
+  );
+  try {
+    const response = await worker.fetch(request(JSON.stringify(validPayload())), env());
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).ok, true);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("rejects Make's generic queue acknowledgement as unconfirmed processing", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("Accepted", { status: 200 });

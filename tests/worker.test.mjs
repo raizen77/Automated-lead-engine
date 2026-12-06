@@ -29,6 +29,7 @@ const request = (body, options = {}) => new Request(
 
 const env = (overrides = {}) => ({
   CLEANING_MAKE_WEBHOOK_URL: "https://make.example/webhook",
+  LEAD_INTAKE_ENABLED: "true",
   ASSETS: { fetch: async () => new Response("asset") },
   ...overrides
 });
@@ -129,6 +130,31 @@ test("returns 502 when Make responds with a failure", async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+
+test("keeps valid lead intake disabled unless the environment explicitly enables it", async () => {
+  const originalFetch = globalThis.fetch;
+  let forwarded = false;
+  globalThis.fetch = async () => { forwarded = true; return new Response("ok"); };
+  try {
+    const response = await worker.fetch(
+      request(JSON.stringify(validPayload())),
+      env({ LEAD_INTAKE_ENABLED: "false" })
+    );
+    assert.equal(response.status, 503);
+    assert.equal(forwarded, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("fails closed when the rate limiter is unavailable", async () => {
+  const response = await worker.fetch(
+    request(JSON.stringify(validPayload())),
+    env({ LEAD_RATE_LIMITER: { limit: async () => { throw new Error("unavailable"); } } })
+  );
+  assert.equal(response.status, 503);
 });
 
 test("returns 429 when the rate limiter rejects the IP", async () => {

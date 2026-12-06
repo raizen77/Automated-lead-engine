@@ -18,23 +18,22 @@ Scope: Cleaning V1 preview and supporting infrastructure
 
 ## Current Cleaning Make workflow
 
-Current candidate scenario: `Cleaning Lead Intake — V1 Validated Rebuild` (Make scenario 7327248)
-Status: inactive, not yet acceptance-tested
+Current candidate scenario: `Cleaning Lead Intake — V1 Router Build` (Make scenario 7327269)
+Status: inactive, pending direct Make acceptance test
 Incomplete executions: 0
 Queued webhook deliveries: 0
 
-Legacy predecessor: scenario 7317163, renamed/marked for archival when Make API permits; status error/disabled, incomplete executions 0, queue 0. Do not reactivate it. Its previous two synthetic queued deliveries were drained/cleared by Make while the scenario was disabled.
+Legacy predecessors: scenario 7317163 (linear branch attempt) and 7327248 (if/else + merge attempt), both disabled/error and not to be reactivated. Their test queues are not used by the new candidate.
 Google Sheets and Gmail connections: healthy
 
-Current candidate flow (new scenario created and blueprint-validated; end-to-end test still pending):
+Current candidate flow (router-based scenario created; activation and direct Make acceptance test pending):
 
 1. Receive the cleaning inquiry.
 2. Check the request ID in the Make Data Store.
-3. An if/else branch separates existing request IDs from new IDs.
-4. The duplicate branch sets an `ack=duplicate` variable; the new-lead branch writes one row to Google Sheets using `RAW`, sends an escaped Gmail alert, records the request ID, and sets `ack=created`.
-5. A BasicMerge rejoins both branches and a single final Webhook Response returns the correct duplicate/created JSON acknowledgement based on the duplicate lookup.
+3. A router sends new request IDs down the lead-processing route (Sheets RAW → escaped Gmail alert → Data Store key) and all requests down a final response route.
+4. The final route returns a static `{ok:true,completed:true}` acknowledgement only after the new-lead route has run or the duplicate route has been skipped.
 
-The new blueprint was accepted by Make's scenario-create validator and is currently inactive. It has not yet passed an end-to-end test. The predecessor's branch configuration failed runtime validation; do not reactivate that legacy scenario.
+The new router blueprint was accepted by Make's scenario-create validator. It has not yet passed an activation or end-to-end test. The preview Cloudflare secret still points to the previous failed candidate; update it to the new router scenario webhook only after the direct Make test passes.
 
 AI summary generation and the follow-up row update have been removed from the core V1 path. This reduces per-lead operations and avoids an optional AI failure blocking the basic lead workflow. AI can be reconsidered later as a separate optional workflow.
 
@@ -62,8 +61,10 @@ AI summary generation and the follow-up row update have been removed from the co
 - [ ] Verify the disabled intake behavior on a real mobile browser.
 - [x] Earlier synthetic end-to-end test of the prior linear flow: Sheet insert, Gmail notification and Data Store key all completed; the received email showed customer-controlled HTML escaped.
 - [x] Earlier duplicate replay on that prior flow did not create a second row or send a second email.
-- [x] Replace the failed predecessor with a new scenario whose BasicMerge and single final Webhook Response are accepted by Make's blueprint validator.
-- [ ] Activate only the new candidate scenario and the on-demand helper for the controlled test; verify one synthetic new lead and one duplicate replay return the expected explicit acknowledgements.
+- [x] Replace the failed predecessor with a router-based scenario and a single final Webhook Response module; the scenario blueprint was created successfully.
+- [ ] Confirm the router-based scenario activates without validation errors.
+- [ ] Directly test one synthetic new lead and one duplicate replay through the helper scenario. Confirm exactly one Sheet row and one email, and that both responses contain `{ok:true,completed:true}`.
+- [ ] Rotate the preview Worker secret to the new scenario webhook and test the full Cloudflare → Make path after the direct Make test passes.
 - [ ] Confirm the new scenario is deactivated immediately after the test, incomplete executions are zero and its webhook queue is empty.
 - [ ] Investigate the prior Make `warning` statuses. Make documents warnings as possible indicators of handled errors, incomplete executions, data-store capacity, or execution-duration limits; a zero module-error count alone does not explain the warning.
 - [ ] Controlled failure tests for Sheets insertion, Data Store write and Gmail delivery; verify how failed executions are stored, whether sequential processing blocks later requests, and how staff recover them.

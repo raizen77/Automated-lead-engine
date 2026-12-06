@@ -139,7 +139,9 @@ export default {
       if (
         !acknowledgement ||
         acknowledgement.ok !== true ||
-        (acknowledgement.created !== true && acknowledgement.duplicate !== true)
+        (acknowledgement.created !== true &&
+          acknowledgement.duplicate !== true &&
+          acknowledgement.completed !== true)
       ) {
         console.error("Cleaning lead webhook did not confirm processing completion");
         return json({

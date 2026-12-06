@@ -1,74 +1,55 @@
-# Cloudflare primary hosting migration
+# Cloudflare hosting migration and deployment notes
 
-This repository now has a Cloudflare Workers static-assets deployment path. Netlify remains untouched as a rollback option until Cloudflare passes acceptance tests.
+Last reviewed: 2026-12-06
+Current working branch: `migration/cloudflare-primary`
 
-## Architecture
+## Current architecture
 
-- Cloudflare Worker serves the static files in `website/`.
-- Worker handles `POST /api/cleaning-lead`.
-- The cleaning page posts to the same-origin endpoint.
-- `CLEANING_MAKE_WEBHOOK_URL` is a Worker secret; never commit it.
-- `LEAD_UID_PREFIX` is an optional Worker variable (defaults to `CLN`).
-- `LEAD_RATE_LIMITER` is configured for 10 requests per 60 seconds per IP key. Cloudflare documents this API as approximate and per data-center location, not a strict global limit.
-- Make remains the downstream automation; no Make scenario changes are required.
+- Static cleaning and HVAC templates are served from Cloudflare Workers Static Assets.
+- Cleaning submissions use `POST /api/cleaning-lead` on the same origin.
+- The Worker validates the request and forwards valid leads to the private Make webhook only when `LEAD_INTAKE_ENABLED` is exactly `"true"`.
+- Both Wrangler configs set `LEAD_INTAKE_ENABLED = "false"` by default. This is intentional: do not queue preview requests while the Make scenario is inactive.
+- `CLEANING_MAKE_WEBHOOK_URL` is a Cloudflare secret binding. Never reveal or commit its value.
+- `LEAD_RATE_LIMITER` is configured for 10 requests per 60 seconds per IP key. Cloudflare documents this as approximate and location-dependent, not a strict global limit.
+- Make writes the lead to Google Sheets using RAW value handling, records the request ID in its Data Store and sends an escaped HTML notification to staff.
+- AI enrichment is not in the core V1 path.
 
-## Connect and deploy
+## Cloudflare environments
 
-1. Sign in to the Cloudflare account that will own this project.
-2. In Workers & Pages, create a Worker using the Git repository `raizen77/Automated-lead-engine` and branch `migration/cloudflare-primary` for the initial preview.
-3. Use the repository root as the build root. The deployment command is `npx wrangler deploy`. The repository's `wrangler.toml` defines the Worker entry point and static asset directory.
-4. Configure the Worker secret `CLEANING_MAKE_WEBHOOK_URL` using the existing Cleaning Lead Intake Make webhook URL. Enter it in the Cloudflare dashboard or run `npx wrangler secret put CLEANING_MAKE_WEBHOOK_URL` locally. Never put the value in GitHub, source files, or build logs.
-5. Optionally set `LEAD_UID_PREFIX=CLN` as a Worker variable. The Worker defaults to CLN if omitted.
-6. Before first deploy, ensure rate-limit namespace ID `1001` is unused in this Cloudflare account. If it is already in use, change it to another unused integer in `wrangler.toml`.
-7. Deploy the branch preview and test the checks below. Do not switch public production links until acceptance passes.
-8. After approval, set the production branch to `main` and merge the migration PR.
+| Environment | Worker | Rate-limit namespace | Intake default |
+|---|---|---:|---|
+| Preview | `automated-lead-engine-preview` | `1002` | Disabled |
+| Production | `automated-lead-engine` | `1001` | Disabled; Worker not created yet |
 
-## Verification log — 2026-12-06
+The preview Worker is deployed to its `workers.dev` URL. No custom Worker domains are currently attached. Production Worker, production secret/bindings, domain/DNS and cutover remain unconfigured.
 
-The following checks were run against the Cloudflare preview Worker using synthetic data only:
+## Safe deployment procedure
 
-- [x] Cleaning page returned HTTP 200 and served its form HTML.
-- [x] A valid synthetic POST reached Make, Google Sheets, Claude, and Gmail.
-- [x] Replaying the same request ID was stopped by Make before a second Sheets row or Gmail notification.
-- [x] Invalid email, ZIP, phone, and missing contact consent returned HTTP 400.
-- [ ] Honeypot endpoint behavior, oversized request, malformed JSON, rate limiting, and missing-secret behavior still need endpoint-level verification.
-- [ ] Browser-based form submission has not yet been performed; the page and API were checked separately.
+1. Make changes on `migration/cloudflare-primary`.
+2. Wait for CI to pass: Wrangler dry-runs, Node tests and HTML template checks.
+3. Allow the branch workflow to deploy only the preview Worker.
+4. Verify static pages/assets and API guards. The valid-lead smoke test must receive HTTP 503 while the preview intake flag is false.
+5. Do not activate Make or enable the preview flag for ordinary smoke tests.
+6. For a specifically approved end-to-end test, activate only the Cleaning intake scenario, enable preview intake temporarily, submit one synthetic lead, verify the row/key/email, replay the same request ID, then disable preview intake and deactivate Make immediately.
+7. Confirm the Make scenario is inactive, incomplete executions are zero and the webhook queue is empty.
+8. Do not merge or deploy production until all P0 checks in `V1_READINESS_AUDIT.md` pass.
 
-The preview Worker currently reports `has_assets: false`; its tested preview deployment embeds the website files in the Worker bundle. The repository's `wrangler.toml` describes the intended Workers Static Assets deployment, but that deployment path still needs to be deployed and verified before production.
+## Make operating behavior
 
-The main Cleaning Lead Intake scenario and internal test helper were left inactive after the tests. The test row and test notification are synthetic and must not be treated as a customer lead.
+An inactive Make webhook scenario may queue deliveries. Cloudflare therefore keeps intake disabled by default rather than returning a misleading success response for a request that cannot be processed.
 
-## Acceptance checklist
+For a real client launch, the instant-webhook scenario must be active whenever the business expects leads to be processed. Monitor Make incomplete executions and manually recover failures. The current V1 has no separate durable queue or automated recovery service.
 
-- [ ] Cleaning and HVAC static pages load, including their CSS and configuration scripts.
-- [ ] Cleaning form sends to `/api/cleaning-lead`.
-- [ ] Valid lead reaches Make, Sheets, Claude summary, and Gmail.
-- [ ] Invalid email, ZIP, phone, service, consent, date, malformed JSON, and oversized payloads are rejected.
-- [ ] Honeypot submissions are acknowledged without forwarding.
-- [ ] Replaying the same `request_id` is stopped by the existing Make Data Store before another Sheets row or email is created.
-- [ ] Rate limiting returns HTTP 429 after the configured threshold in the same Cloudflare location; this binding is approximate and is not a strict global limit.
-- [ ] Missing webhook secret returns a safe 503 response.
-- [ ] Make scenario is deactivated after tests unless explicitly going live.
+## Known reliability limits
 
-## Current scope and caveats
+The Make flow is not an atomic transaction across Google Sheets, the Data Store and Gmail. If a row is created but the idempotency record fails, retrying can create a duplicate row. If the idempotency record succeeds but Gmail fails, duplicate requests will be suppressed and the notification needs manual recovery. Automatic retries on these non-idempotent steps are disabled to avoid duplicate side effects.
 
-The HVAC page is currently a static demo template: its `formEndpoint` is blank and there is no HVAC backend/Make scenario wired up. This migration hosts the HVAC page but does not create an HVAC intake workflow.
+A successful Make webhook HTTP response means the webhook accepted the request; it does not prove all downstream modules completed. The Worker times out the upstream request after 10 seconds, and a timeout can occur after Make has accepted the webhook. The browser's persistent request ID supports safe retries for normal duplicate deliveries.
 
-The Netlify function and Netlify deployment are intentionally retained during migration. Do not delete the Netlify project or its secret until Cloudflare production is verified and the rollback window is over.
+## Legacy Netlify
 
-## Worker handler regression tests — 2026-12-06
+Netlify is not the current deployment target. Legacy Netlify config/function files and the old Netlify project remain as rollback material while the old URL is checked. The Netlify project is still creating Deploy Previews for PR #3. Confirm the old URL is unused and disconnect the GitHub integration before removing legacy files or deleting the old project.
 
-Added `tests/worker.test.mjs` to exercise the Worker handler in CI with mocked bindings and upstream requests. The suite covers method handling, static-asset fallback, missing Make secret (503), malformed JSON (400), oversized body (413), honeypot acknowledgement without forwarding, invalid lead rejection (400), valid payload normalization and forwarding, Make upstream failure (502), and rate-limit rejection (429). GitHub Actions run #23 completed successfully after these tests were added.
+## Scope
 
-These are deterministic handler-level tests; they do not replace the still-pending live preview checks for malformed JSON, oversized payload, honeypot, rate limiting, and missing-secret behavior. The live valid-lead pipeline and invalid field responses are verified separately above.
-
-
-## Latest end-to-end replay — 2026-12-06
-
-A second valid synthetic request was sent from Hoppscotch through the Cloudflare preview endpoint. The Worker returned HTTP 200 and a lead UID. Make had one queued webhook delivery while the Cleaning Lead Intake scenario was inactive. The scenario was activated briefly to drain that queued test request, then deactivated immediately after processing. Execution `c18268271dc642be94570e53f8116ff6` completed all seven modules with zero errors: webhook, idempotency lookup, idempotency write, Google Sheets add row, Claude summary, Google Sheets update row, and Gmail notification. The record was written to Sheet1 row 11, and Gmail returned message ID `1a24a184a81a1425`. Claude correctly marked it as a test and instructed staff not to contact or schedule it. No real customer data was used.
-
-The scenario is inactive after the test. The preview Worker settings show the Make webhook secret is present and the rate-limit binding is namespace `1002` with a limit of 10 per 60 seconds. The repository's top-level Wrangler config currently specifies namespace `1001`; reconcile preview/production rate-limit namespace IDs before deploying from Wrangler so the deployed binding matches the intended environment.
-
-## CI packaging validation — 2026-12-06
-
-GitHub Actions run #26 completed successfully. The new `npx --yes wrangler deploy --dry-run` step successfully validated and packaged the Worker with the repository's `website/` static asset directory. The Node handler/validation tests and Python HTML-template checks also passed. This confirms the Wrangler configuration and build packaging, but it is not a remote deployment: the currently deployed preview Worker still reports `has_assets: false` and serves its embedded asset bundle. A real Workers Static Assets deployment and post-deploy asset/API smoke test remain required before this migration can be called complete.
+Cleaning is the only connected V1. HVAC is a static demonstration template. AI summaries, customer SMS/email confirmations, appointment booking, dispatch and CRM integration are not part of the current verified pipeline.

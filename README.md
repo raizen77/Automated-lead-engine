@@ -6,7 +6,7 @@ A lightweight lead-capture website and automation starter for US small businesse
 
 - **Cleaning V1:** Cloudflare Worker validation, Make webhook processing, Google Sheets lead record, duplicate-request protection and staff email notification.
 - **HVAC:** static demo template only. It is not connected to a lead-processing workflow and must not be sold as a live automation.
-- **AI enrichment:** deliberately excluded from the core V1 path to reduce cost and failure points. It can be added later as a separate, optional workflow after the core lead path is proven.
+- **AI lead summary:** currently included in the Make scenario as a downstream step after duplicate protection and lead registration. Its failure handler is configured to skip the summary and continue.
 
 ## Hosting and deployment
 
@@ -16,7 +16,7 @@ Preview URL: https://automated-lead-engine-preview.automated-lead-engine.workers
 
 Preview and production intake are **disabled by default** through `LEAD_INTAKE_ENABLED = "false"`. Enable intake only after the matching Make scenario, destination sheet, notification recipient and webhook secret have been verified together. Do not point a client domain at the preview Worker.
 
-The old Netlify configuration is legacy rollback material, not the current deployment path. Confirm the old Netlify URL is unused and disconnect its GitHub integration before removing the legacy files or project.
+Netlify has been disconnected from GitHub. Legacy Netlify deployment files have been removed; Cloudflare Workers is the only supported hosting path.
 
 ## Run locally
 

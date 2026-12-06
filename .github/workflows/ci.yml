@@ -79,6 +79,20 @@ jobs:
           }));
           assert.equal(invalid.status, 400, "invalid email should be rejected before Make");
 
+          const validButDisabled = await post(JSON.stringify({
+            request_id: "550e8400-e29b-41d4-a716-446655440000",
+            name: "Synthetic Preview Test",
+            email: "preview-test@example.com",
+            zip: "75001",
+            service: "Deep cleaning",
+            frequency: "One-time",
+            home_size: "2–3 bedrooms",
+            preferred_date: "2026-12-17",
+            details: "Synthetic test only; do not contact.",
+            contact_consent: "yes"
+          }));
+          assert.equal(validButDisabled.status, 503, "valid preview leads must not be queued while Make is inactive");
+
           const malformed = await post("{not-json");
           assert.equal(malformed.status, 400, "malformed JSON should be rejected");
           const oversized = await post(JSON.stringify({ details: "x".repeat(17000) }));
@@ -87,5 +101,5 @@ jobs:
           const honeypot = await post(JSON.stringify({ website: "automated-smoke-test" }));
           assert.equal(honeypot.status, 200, "honeypot should be acknowledged without forwarding");
 
-          console.log("Preview smoke tests passed: static assets, method guard, validation, malformed/oversized bodies and honeypot.");
+          console.log("Preview smoke tests passed: static assets, method guard, validation, malformed/oversized bodies, disabled-intake guard and honeypot.");
           NODE

@@ -15,7 +15,7 @@
 
   const phoneLink = document.getElementById("phone-link");
   if (phoneLink && config.phone) {
-    phoneLink.href = `tel:${config.phone.replace(/[^+\\d]/g, "")}`;
+    phoneLink.href = `tel:${config.phone.replace(/[^+\d]/g, "")}`;
   }
 
   const emailLink = document.getElementById("email-link");

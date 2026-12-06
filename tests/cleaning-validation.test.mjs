@@ -17,11 +17,19 @@ const validInput = (overrides = {}) => ({
   ...overrides
 });
 
-test("accepts a valid cleaning lead and normalizes email", () => {
-  const result = validateLead(validInput({ email: " TAYLOR@EXAMPLE.COM " }));
+test("accepts a valid cleaning lead and normalizes email and request ID", () => {
+  const result = validateLead(validInput({ email: " TAYLOR@EXAMPLE.COM ", request_id: "550E8400-E29B-41D4-A716-446655440000" }));
   assert.equal(result.error, undefined);
   assert.equal(result.lead.email, "taylor@example.com");
   assert.equal(result.lead.request_id, "550e8400-e29b-41d4-a716-446655440000");
+});
+
+test("rejects missing request IDs so retries remain idempotent", () => {
+  assert.match(validateLead(validInput({ request_id: "" })).error, /request could not be verified/i);
+});
+
+test("rejects malformed request IDs instead of generating a new ID", () => {
+  assert.match(validateLead(validInput({ request_id: "bad-id" })).error, /request could not be verified/i);
 });
 
 test("rejects invalid email addresses", () => {
@@ -59,12 +67,7 @@ test("truncates user-controlled fields to safe lengths", () => {
 });
 
 test("acknowledges honeypot submissions without producing a lead", () => {
-  const result = validateLead(validInput({ website: "bot-filled-this" }));
+  const result = validateLead(validInput({ website: "bot-filled-this", request_id: "" }));
   assert.equal(result.bot, true);
   assert.equal(result.lead, undefined);
-});
-
-test("generates a request id when the supplied id is invalid", () => {
-  const result = validateLead(validInput({ request_id: "bad-id" }));
-  assert.match(result.lead.request_id, /^[0-9a-f-]{36}$/i);
 });

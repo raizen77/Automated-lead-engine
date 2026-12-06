@@ -81,7 +81,7 @@ jobs:
           assert.equal(invalid.status, 400, "invalid email should be rejected before Make");
 
           const previewConfig = await readFile("wrangler.preview.toml", "utf8");
-          const intakeEnabled = /^\\s*LEAD_INTAKE_ENABLED\\s*=\\s*"true"\\s*$/m.test(previewConfig);
+          const intakeEnabled = /^\s*LEAD_INTAKE_ENABLED\s*=\s*"true"\s*$/m.test(previewConfig);
           if (!intakeEnabled) {
             const validButDisabled = await post(JSON.stringify({
               request_id: "550e8400-e29b-41d4-a716-446655440000",

@@ -55,3 +55,9 @@ The main Cleaning Lead Intake scenario and internal test helper were left inacti
 The HVAC page is currently a static demo template: its `formEndpoint` is blank and there is no HVAC backend/Make scenario wired up. This migration hosts the HVAC page but does not create an HVAC intake workflow.
 
 The Netlify function and Netlify deployment are intentionally retained during migration. Do not delete the Netlify project or its secret until Cloudflare production is verified and the rollback window is over.
+
+## Worker handler regression tests — 2026-12-06
+
+Added `tests/worker.test.mjs` to exercise the Worker handler in CI with mocked bindings and upstream requests. The suite covers method handling, static-asset fallback, missing Make secret (503), malformed JSON (400), oversized body (413), honeypot acknowledgement without forwarding, invalid lead rejection (400), valid payload normalization and forwarding, Make upstream failure (502), and rate-limit rejection (429). GitHub Actions run #23 completed successfully after these tests were added.
+
+These are deterministic handler-level tests; they do not replace the still-pending live preview checks for malformed JSON, oversized payload, honeypot, rate limiting, and missing-secret behavior. The live valid-lead pipeline and invalid field responses are verified separately above.

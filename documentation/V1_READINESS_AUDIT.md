@@ -18,24 +18,23 @@ Scope: Cleaning V1 preview and supporting infrastructure
 
 ## Current Cleaning Make workflow
 
-Scenario: `Cleaning Lead Intake — V1`
-Scenario ID: internal Make reference only
-Current status: error (Make disabled the scenario after a blueprint-validation failure)
+Current candidate scenario: `Cleaning Lead Intake — V1 Validated Rebuild` (Make scenario 7327248)
+Status: inactive, not yet acceptance-tested
 Incomplete executions: 0
-Queued webhook deliveries: 2 (synthetic test deliveries; review/process deliberately before reactivation)
+Queued webhook deliveries: 0
+
+Legacy predecessor: scenario 7317163, renamed/marked for archival when Make API permits; status error/disabled, incomplete executions 0, queue 0. Do not reactivate it. Its previous two synthetic queued deliveries were drained/cleared by Make while the scenario was disabled.
 Google Sheets and Gmail connections: healthy
 
-Current flow (edited and not yet re-tested after the latest branch changes):
+Current candidate flow (new scenario created and blueprint-validated; end-to-end test still pending):
 
 1. Receive the cleaning inquiry.
 2. Check the request ID in the Make Data Store.
-3. An if/else branch separates existing request IDs from new IDs. The duplicate branch currently sets a Make variable but does not yet return the required duplicate JSON acknowledgement.
-4. The new-lead branch writes one row to Google Sheets using `RAW` value handling.
-5. Gmail sends the staff alert with HTML-escaped customer fields and the request ID.
-6. The request ID is recorded in the Data Store only after the email step succeeds.
-7. The final Webhook Response returns `{"ok":true,"created":true}` after the new-lead path completes.
+3. An if/else branch separates existing request IDs from new IDs.
+4. The duplicate branch sets an `ack=duplicate` variable; the new-lead branch writes one row to Google Sheets using `RAW`, sends an escaped Gmail alert, records the request ID, and sets `ack=created`.
+5. A BasicMerge rejoins both branches and a single final Webhook Response returns the correct duplicate/created JSON acknowledgement based on the duplicate lookup.
 
-The latest attempt to activate this graph failed with a Make blueprint-validation error (one problem). Make disabled the scenario. Two synthetic webhook deliveries are queued. Do not reactivate until the validation issue and queued items are resolved.
+The new blueprint was accepted by Make's scenario-create validator and is currently inactive. It has not yet passed an end-to-end test. The predecessor's branch configuration failed runtime validation; do not reactivate that legacy scenario.
 
 AI summary generation and the follow-up row update have been removed from the core V1 path. This reduces per-lead operations and avoids an optional AI failure blocking the basic lead workflow. AI can be reconsidered later as a separate optional workflow.
 
@@ -63,9 +62,9 @@ AI summary generation and the follow-up row update have been removed from the co
 - [ ] Verify the disabled intake behavior on a real mobile browser.
 - [x] Earlier synthetic end-to-end test of the prior linear flow: Sheet insert, Gmail notification and Data Store key all completed; the received email showed customer-controlled HTML escaped.
 - [x] Earlier duplicate replay on that prior flow did not create a second row or send a second email.
-- [ ] Resolve the current Make blueprint-validation failure. The main scenario is disabled (`error`), with zero incomplete executions and two synthetic webhook deliveries queued.
-- [ ] Finish the duplicate-branch response so the Worker receives `{ok:true,duplicate:true}`; the current duplicate branch only sets a variable.
-- [ ] Re-run one synthetic new-lead test and one duplicate replay against the corrected branch design and explicit acknowledgement contract.
+- [x] Replace the failed predecessor with a new scenario whose BasicMerge and single final Webhook Response are accepted by Make's blueprint validator.
+- [ ] Activate only the new candidate scenario and the on-demand helper for the controlled test; verify one synthetic new lead and one duplicate replay return the expected explicit acknowledgements.
+- [ ] Confirm the new scenario is deactivated immediately after the test, incomplete executions are zero and its webhook queue is empty.
 - [ ] Investigate the prior Make `warning` statuses. Make documents warnings as possible indicators of handled errors, incomplete executions, data-store capacity, or execution-duration limits; a zero module-error count alone does not explain the warning.
 - [ ] Controlled failure tests for Sheets insertion, Data Store write and Gmail delivery; verify how failed executions are stored, whether sequential processing blocks later requests, and how staff recover them.
 - [ ] Verify live Cloudflare rate-limit behavior in the preview environment. The binding is approximate and per Cloudflare location; do not present it as a strict global limit.

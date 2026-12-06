@@ -1,64 +1,102 @@
 # Automated Lead Engine — V1 readiness audit
 
 Audit updated: 2026-12-06
-Target: Cleaning V1 preview on Cloudflare
 Branch: `migration/cloudflare-primary`
+Scope: Cleaning V1 preview and supporting infrastructure
 
-## Current verified state
+## Verified platform state
 
-- [x] Cloudflare preview Worker deployed from the migration branch.
-- [x] Preview Worker has the `ASSETS` binding, the private `CLEANING_MAKE_WEBHOOK_URL` secret binding, and a rate limiter configured for 10 requests per 60 seconds.
-- [x] Preview and production rate-limit namespaces are intentionally separate: preview `1002`, production `1001`. Do not copy one environment's namespace into the other.
-- [x] CI validates Wrangler packaging, Node validation/Worker tests and HTML templates.
-- [x] CI deploys only the preview branch and runs non-customer smoke tests.
-- [x] Cleaning Make scenario has healthy Google Sheets and Gmail connections, zero incomplete executions, and a successful seven-module test history from the earlier configuration.
-- [x] Cleaning Make scenario is inactive after configuration work. The other test scenarios should also remain inactive.
-- [x] Customer-controlled values in the raw-HTML Gmail notification are escaped with Make's built-in `escapeHTML()` function, including the AI-generated summary wherever it is rendered.
-- [x] Staff email notification now runs immediately after the lead is saved and the idempotency key is recorded; Claude enrichment runs afterward, so an AI outage no longer blocks the initial staff alert.
-- [x] Automatic retry handlers were removed from Google Sheets row creation, Data Store claim, Gmail send and the optional AI/update steps to avoid duplicate rows/emails and hidden retry side effects. A bounded retry remains on the duplicate lookup only.
-- [x] The scenario is configured for sequential processing so duplicate lookup and idempotency recording are not raced by concurrent webhook executions.
-- [x] The idempotency key is now recorded after the lead row is saved, rather than before it. This avoids permanently marking a request as processed when the initial Sheets insert fails.
+- [x] Cloudflare preview Worker exists and serves the intended `workers.dev` hostname.
+- [x] Preview Worker has Workers Static Assets, the private Make webhook secret binding and a rate-limit binding configured for 10 requests per 60 seconds.
+- [x] Preview rate-limit namespace `1002` and production configuration namespace `1001` are separate.
+- [x] Production Worker does not exist yet; production bindings, secrets, custom domain and DNS have not been configured.
+- [x] No custom Worker domains are attached to this account.
+- [x] GitHub CI validates Wrangler packaging, Worker/validation tests and HTML templates.
+- [x] Preview deployment workflow deploys only the migration branch after CI succeeds.
+- [x] No webhook secret value is committed to the public repository.
+- [x] The old Netlify project/configuration still exists as legacy rollback material and is still generating Deploy Previews. It is not the intended hosting path; disconnect its GitHub integration after confirming the old URL is unused.
 
-## Remaining before the first client installation
+## Current Cleaning Make workflow
 
-### P0 — Reliability and live acceptance
+Scenario: `Cleaning Lead Intake — V1`
+Scenario ID: internal Make reference only
+Current status: inactive
+Incomplete executions: 0
+Queued webhook deliveries: 0
+Google Sheets and Gmail connections: healthy
 
-- [x] Verify the Google Sheets insert filter requires `{{6.exist}} = false` as well as the required lead fields. Duplicate requests are filtered before a new row is created.
-- [ ] Confirm a real browser form submission on the deployed preview, including mobile browser behavior.
-- [ ] Confirm the deployed preview serves the cleaning and HVAC pages, configuration JS, shared JS and CSS from Workers Static Assets.
-- [x] CI performs deployed preview checks for malformed JSON, oversized bodies and honeypot acknowledgement using invalid/synthetic requests only.
-- [ ] Verify live rate limiting separately. The configured Cloudflare limiter is approximate and the live threshold test was not deterministic from the GitHub runner; keep the handler-level 429 test and binding configuration check as the current evidence.
-- [ ] Perform one controlled valid lead test only after the duplicate filter is verified and a test is explicitly approved. Activate the Make intake scenario only for that test and deactivate immediately after.
-- [ ] Define who monitors Make execution errors and manually recovers a lead when a downstream step fails. No automatic retry is configured for side-effect steps, by design.
-- [ ] Confirm Make's sequential execution behavior under a controlled synthetic test and ensure failed executions do not silently block new leads.
-- [ ] Verify the full webhook response semantics: a successful Worker response confirms webhook acceptance, not necessarily completion of every downstream Make step.
+Current flow:
 
-### P1 — Client isolation and onboarding
+1. Receive the cleaning inquiry.
+2. Check the request ID in the Make Data Store.
+3. If the request ID is new and required fields/consent are present, insert one row into Google Sheets using `RAW` value handling.
+4. Record the request ID in the Data Store.
+5. Send a staff email alert. Customer-controlled HTML values are passed through `escapeHTML()`.
 
-- [ ] Disconnect the legacy Netlify GitHub deployment integration after confirming the old Netlify URL is no longer used. Netlify is still generating a Deploy Preview for PR #3 even though Cloudflare is the intended hosting platform; the latest Netlify preview deployment was still building at the time of this audit.
-- [ ] Replace demo business name, phone, email, services, service areas and copy with client-approved details.
-- [ ] Move the lead Sheet, Gmail recipient and Make connections to client-owned accounts or document an explicit authorized agency-managed arrangement.
-- [ ] Replace the current internal notification destination before any customer-facing install.
-- [ ] Create a separate client webhook/secret and deployment configuration; never reuse the shared preview webhook for a client.
-- [ ] Confirm domain ownership, DNS, HTTPS, privacy notice, consent wording, data retention and authorized staff access.
-- [ ] Provide client handover notes and confirm account ownership/access before launch.
+AI summary generation and the follow-up row update have been removed from the core V1 path. This reduces per-lead operations and avoids an optional AI failure blocking the basic lead workflow. AI can be reconsidered later as a separate optional workflow.
 
-### P2 — Product scope
+## Security and reliability hardening
 
-- [ ] Cleaning is the only connected vertical. HVAC is currently a static template and must not be sold as a connected workflow.
-- [ ] HVAC requires its own Worker route, field validation, Make webhook, lead sheet, notifications, duplicate protection and acceptance tests before it is offered.
-- [ ] Decide whether the V1 offer includes customer confirmation email/SMS. It is not currently part of the verified pipeline.
+- [x] Cloudflare Worker validates request body size, JSON, UUID request ID, email, US ZIP, phone, allowed cleaning options, consent and calendar date.
+- [x] Honeypot submissions are acknowledged without forwarding.
+- [x] Browser request ID is persisted across retries and cleared only after success.
+- [x] Cloudflare intake feature flag is opt-in. Both preview and production Wrangler configs set `LEAD_INTAKE_ENABLED = "false"`.
+- [x] Valid leads are rejected with HTTP 503 while intake is disabled, rather than being queued at an inactive Make webhook.
+- [x] Worker fails closed with HTTP 503 if the rate limiter is unavailable.
+- [x] Rate limiting is applied after validation; a rejected request returns HTTP 429 with `Retry-After: 60`.
+- [x] Google Sheets add/update modules use `RAW`, not `USER_ENTERED`, so customer text is not interpreted as a formula.
+- [x] Gmail HTML fields use Make's `escapeHTML()`.
+- [x] Sequential Make processing reduces duplicate-request races.
+- [x] The duplicate lookup has a bounded retry handler.
+- [x] Main Make scenario remains inactive after edits; no tests have been run against the modified workflow.
 
-## Known architecture
+## P0 — Must pass before first client
 
-Website form → Cloudflare Worker → Make webhook → sequential duplicate lookup → Google Sheets lead row → Data Store idempotency record → staff Gmail alert → Claude Haiku internal summary → update Google Sheets summary.
+- [ ] Run the updated CI workflow to completion and verify the latest Cloudflare preview deployment and smoke tests.
+- [ ] Verify the deployed preview returns 503 for a valid lead while the intake flag is false, with no new Make webhook delivery queued.
+- [ ] Verify the disabled intake behavior on a real mobile browser.
+- [ ] Controlled synthetic end-to-end test of the updated five-module Make path: one row, one Data Store key, one staff email, no duplicate side effects.
+- [ ] Controlled duplicate replay with the same request ID: no second row and no second email.
+- [ ] Controlled failure tests for Sheets insertion, Data Store write and Gmail delivery; verify how failed executions are stored, whether sequential processing blocks later requests, and how staff recover them.
+- [ ] Verify live Cloudflare rate-limit behavior in the preview environment. The binding is approximate and per Cloudflare location; do not present it as a strict global limit.
+- [ ] Confirm the exact customer-facing success/error wording and test the form in mobile Safari/Chrome.
+- [ ] Decide and document who checks Make incomplete executions and how a missed email is recovered.
 
-The current Worker validates input, rejects oversized payloads, acknowledges honeypot submissions without forwarding, applies an approximate per-IP rate limit, and times out the upstream webhook request after 10 seconds.
+## Known failure windows — do not hide these
 
-## Safety boundaries
+The workflow spans Google Sheets, Make Data Store and Gmail. These services do not share one atomic transaction.
 
-- Do not merge PR #3 or deploy production as part of preview work.
-- Do not activate the main Make intake scenario except for a specifically controlled test after the remaining P0 checks.
+- If the Sheet row is created but the Data Store key write fails, a retry may create a duplicate row unless the incomplete execution is resolved carefully.
+- If the Data Store key is written but Gmail fails, a duplicate request will be stopped and will not automatically resend the notification.
+- Automatic retries were intentionally removed from non-idempotent steps because uncertain retries can create duplicate rows or emails.
+- Make sequential processing can hold later webhook deliveries behind a stored incomplete execution. The webhook queue has a finite limit.
+- The Cloudflare Worker receives the Make webhook's HTTP acceptance response, not proof that the entire Make scenario completed.
+- The Worker has a 10-second upstream timeout. A timeout can occur after Make has already accepted the webhook; the persistent request ID is what makes a customer retry safe from normal duplicate processing.
+
+These are the main remaining reliability risks. They require controlled failure testing and a documented manual recovery procedure before client launch.
+
+## P1 — Client setup
+
+- [ ] Create a client-specific Make webhook and Cloudflare secret; do not reuse the shared preview secret.
+- [ ] Move the Sheet and Gmail notification to client-owned or explicitly authorized accounts.
+- [ ] Replace the internal notification recipient before any client installation.
+- [ ] Replace business name, contact details, service descriptions and service area with owner-approved facts.
+- [ ] Add the client's privacy notice, appropriate consent wording, retention/deletion procedure and staff access controls.
+- [ ] Confirm domain ownership, HTTPS, DNS and handover/account ownership.
+- [ ] Disconnect the old Netlify GitHub integration after confirming the old Netlify URL is no longer needed.
+
+## P2 — Out of scope for the first client
+
+- [ ] HVAC is a static demo only; it has no connected backend or Make workflow.
+- [ ] AI triage/summary is not in the current core Cleaning V1 flow.
+- [ ] Customer confirmation SMS/email, appointment booking, dispatch and CRM integrations are not included or verified.
+
+## Deployment and safety boundaries
+
+- Do not merge PR #3 until the P0 acceptance tests pass.
+- Do not deploy production as part of preview testing.
+- Keep preview and production rate-limit namespaces separate.
+- Keep preview and production intake disabled until the corresponding Make workflow is active and verified.
 - Do not use real customer data for acceptance tests.
-- Do not treat a successful Worker HTTP response as proof that every downstream Make module completed.
-- Do not call this client-production-ready until the P0 and P1 items are complete.
+- Never describe a webhook HTTP 200 as proof that Sheets and Gmail processing completed.
+- Do not call this client-production-ready until the P0 and client-specific P1 checks are complete.

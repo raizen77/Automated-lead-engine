@@ -50,31 +50,46 @@ jobs:
           node --input-type=module <<'NODE'
           import assert from "node:assert/strict";
           const base = "https://automated-lead-engine-preview.automated-lead-engine.workers.dev";
-          const page = await fetch(base + "/cleaning/");
-          const html = await page.text();
-          assert.equal(page.status, 200, "cleaning page should return HTTP 200");
-          assert.match(html, /Residential Cleaning/, "cleaning page should contain its title");
-          const css = await fetch(base + "/shared/styles.css");
-          assert.equal(css.status, 200, "shared stylesheet should return HTTP 200");
+          const get = async (path) => {
+            const response = await fetch(base + path);
+            assert.equal(response.status, 200, `${path} should return HTTP 200`);
+            return response;
+          };
+          const page = await get("/cleaning/");
+          assert.match(await page.text(), /Residential Cleaning/, "cleaning page should contain its title");
+          await get("/hvac/");
+          await get("/cleaning/config.js");
+          await get("/shared/main.js");
+          await get("/shared/styles.css");
           const method = await fetch(base + "/api/cleaning-lead");
           assert.equal(method.status, 405, "lead endpoint should reject GET");
-          const invalid = await fetch(base + "/api/cleaning-lead", {
+
+          const post = (body) => fetch(base + "/api/cleaning-lead", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              name: "Preview Smoke Test",
-              email: "not-an-email",
-              zip: "75001",
-              service: "Deep cleaning",
-              contact_consent: "yes"
-            })
+            body
           });
+          const invalid = await post(JSON.stringify({
+            request_id: "550e8400-e29b-41d4-a716-446655440000",
+            name: "Preview Smoke Test",
+            email: "not-an-email",
+            zip: "75001",
+            service: "Deep cleaning",
+            contact_consent: "yes"
+          }));
           assert.equal(invalid.status, 400, "invalid email should be rejected before Make");
-          const honeypot = await fetch(base + "/api/cleaning-lead", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ website: "automated-smoke-test" })
-          });
+
+          const malformed = await post("{not-json");
+          assert.equal(malformed.status, 400, "malformed JSON should be rejected");
+          const oversized = await post(JSON.stringify({ details: "x".repeat(17000) }));
+          assert.equal(oversized.status, 413, "oversized payload should be rejected");
+
+          const honeypot = await post(JSON.stringify({ website: "automated-smoke-test" }));
           assert.equal(honeypot.status, 200, "honeypot should be acknowledged without forwarding");
-          console.log("Preview smoke tests passed: assets, method guard, validation and honeypot.");
+
+          // Exhaust the per-IP preview limit using invalid JSON only; no request can reach Make.
+          const rateChecks = await Promise.all(Array.from({ length: 12 }, () => post("{not-json")));
+          assert.ok(rateChecks.some((response) => response.status === 429),
+            "rate limiter should reject requests after the configured threshold");
+          console.log("Preview smoke tests passed: static assets, method guard, validation, malformed/oversized bodies, honeypot and rate limiting.");
           NODE

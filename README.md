@@ -1,19 +1,26 @@
 # Automated Lead Engine
 
-Reusable lead-capture website templates and automation documentation for two US small-business niches:
+A lightweight lead-capture website and automation starter for US small businesses.
 
-- Residential cleaning companies: `website/cleaning/`
-- HVAC companies: `website/hvac/`
+## V1 scope
 
-## What's included
-- Separate mobile-first landing pages for cleaning and HVAC.
-- Shared responsive CSS and lightweight JavaScript.
-- Per-niche configuration files.
-- Form field and automation workflow guides.
-- Client installation and handoff documentation.
+- **Cleaning V1:** Cloudflare Worker validation, Make webhook processing, Google Sheets lead record, duplicate-request protection and staff email notification.
+- **HVAC:** static demo template only. It is not connected to a lead-processing workflow and must not be sold as a live automation.
+- **AI lead summary:** currently included in the Make scenario as a downstream step after duplicate protection and lead registration. Its failure handler is configured to skip the summary and continue.
+
+## Hosting and deployment
+
+The intended hosting platform is **Cloudflare Workers with Workers Static Assets**. The migration branch deploys a preview Worker through GitHub Actions after CI passes.
+
+Preview URL: https://automated-lead-engine-preview.automated-lead-engine.workers.dev/cleaning/
+
+Preview and production intake are **disabled by default** through `LEAD_INTAKE_ENABLED = "false"`. Enable intake only after the matching Make scenario, destination sheet, notification recipient and webhook secret have been verified together. Do not point a client domain at the preview Worker.
+
+Netlify has been disconnected from GitHub. Legacy Netlify deployment files have been removed; Cloudflare Workers is the only supported hosting path.
 
 ## Run locally
-From the repository root, run:
+
+From the repository root:
 
 ```bash
 python -m http.server 8000
@@ -21,13 +28,21 @@ python -m http.server 8000
 
 Then open `http://localhost:8000/website/cleaning/` or `http://localhost:8000/website/hvac/`.
 
-## Netlify deployment
-The repository's `netlify.toml` publishes the static pages from `website/` and deploys serverless functions from `netlify/functions/`. Pushes to `main` trigger production deployments. The cleaning intake function requires the site-level secret `CLEANING_MAKE_WEBHOOK_URL` in Netlify's function environment before live lead delivery can work. Never commit the webhook URL or other secrets to this repository.
+The local static server does not provide the Worker API. Form submissions should remain disabled unless a local test endpoint is intentionally configured.
 
-## Important demo behavior
-The forms are not connected by default. Without a configured `formEndpoint`, submission displays a demo notice and sends/stores nothing. Configure and test a secure client-owned endpoint before production. Never place API keys or customer data in this repository.
+## Important operating rules
+
+- A Make instant-webhook scenario must be active whenever a business expects live leads to be processed. An inactive Make webhook may queue requests. The Worker now requires an explicit JSON completion acknowledgement from Make; a generic `200 Accepted` is rejected.
+- Keep the shared preview intake disabled during development. Do not send valid preview submissions to the shared Make webhook while the scenario is inactive.
+- Before a client launch, create a client-specific webhook/secret, use client-owned or explicitly authorized Sheets/Gmail connections, replace the internal notification recipient, and verify the full workflow.
+- The Worker fails closed if the Cloudflare rate-limit binding is missing or unavailable. The configured Cloudflare limiter is approximate and location-dependent, not a strict global quota.
+- Monitor Make incomplete executions and recover failed leads. The current V1 does not have a separate durable queue or automated recovery service.
+- The Worker waits up to 10 seconds for Make's completion response. A timeout can occur while Make is still processing; the browser preserves the same request ID for safe retries.
 
 ## Client customization
-Replace example contact values and descriptions with facts approved by the business. Verify service areas, qualifications, licensing statements, pricing, policies and privacy language before publishing. No testimonials, ratings, guarantees or performance claims are fabricated.
 
-See [installation guide](documentation/installation-guide.md), [automation blueprint](automation/README.md) and [form setup guide](forms/README.md).
+Replace example business details and descriptions with facts approved by the business. Verify service areas, qualifications, licensing statements, pricing, policies and privacy language before publishing. No testimonials, ratings, guarantees or performance claims are fabricated.
+
+Never commit webhook URLs, API keys, credentials or customer lead data to this repository.
+
+See [installation guide](documentation/installation-guide.md), [automation blueprint](automation/README.md), [form setup guide](forms/README.md), [Cloudflare migration notes](documentation/CLOUDFLARE_MIGRATION.md) and [V1 readiness audit](documentation/V1_READINESS_AUDIT.md).

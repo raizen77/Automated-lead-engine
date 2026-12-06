@@ -2,8 +2,15 @@ name: Template and backend checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, migration/cloudflare-primary]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: automated-lead-engine-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -24,3 +31,16 @@ jobs:
           python-version: "3.x"
       - name: Check HTML templates
         run: python tests/check_templates.py
+
+  deploy-preview:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/migration/cloudflare-primary'
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy preview Worker and static assets to Cloudflare
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: df6846b4bee33cb09e52d0bb69109f57
+          command: deploy --config wrangler.preview.toml

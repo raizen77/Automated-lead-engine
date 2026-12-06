@@ -23,7 +23,7 @@ Branch: `migration/cloudflare-primary`
 
 ### P0 — Reliability and live acceptance
 
-- [ ] Verify the Make duplicate filter on the Google Sheets insert step also checks `{{6.exist}} = false`. This is required after moving the idempotency record to follow the sheet insert; do not activate until verified.
+- [x] Verify the Google Sheets insert filter requires `{{6.exist}} = false` as well as the required lead fields. Duplicate requests are filtered before a new row is created.
 - [ ] Confirm a real browser form submission on the deployed preview, including mobile browser behavior.
 - [ ] Confirm the deployed preview serves the cleaning and HVAC pages, configuration JS, shared JS and CSS from Workers Static Assets.
 - [x] CI performs deployed preview checks for malformed JSON, oversized bodies and honeypot acknowledgement using invalid/synthetic requests only.

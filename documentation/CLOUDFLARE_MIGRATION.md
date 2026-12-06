@@ -61,3 +61,10 @@ The Netlify function and Netlify deployment are intentionally retained during mi
 Added `tests/worker.test.mjs` to exercise the Worker handler in CI with mocked bindings and upstream requests. The suite covers method handling, static-asset fallback, missing Make secret (503), malformed JSON (400), oversized body (413), honeypot acknowledgement without forwarding, invalid lead rejection (400), valid payload normalization and forwarding, Make upstream failure (502), and rate-limit rejection (429). GitHub Actions run #23 completed successfully after these tests were added.
 
 These are deterministic handler-level tests; they do not replace the still-pending live preview checks for malformed JSON, oversized payload, honeypot, rate limiting, and missing-secret behavior. The live valid-lead pipeline and invalid field responses are verified separately above.
+
+
+## Latest end-to-end replay — 2026-12-06
+
+A second valid synthetic request was sent from Hoppscotch through the Cloudflare preview endpoint. The Worker returned HTTP 200 and a lead UID. Make had one queued webhook delivery while the Cleaning Lead Intake scenario was inactive. The scenario was activated briefly to drain that queued test request, then deactivated immediately after processing. Execution `c18268271dc642be94570e53f8116ff6` completed all seven modules with zero errors: webhook, idempotency lookup, idempotency write, Google Sheets add row, Claude summary, Google Sheets update row, and Gmail notification. The record was written to Sheet1 row 11, and Gmail returned message ID `1a24a184a81a1425`. Claude correctly marked it as a test and instructed staff not to contact or schedule it. No real customer data was used.
+
+The scenario is inactive after the test. The preview Worker settings show the Make webhook secret is present and the rate-limit binding is namespace `1002` with a limit of 10 per 60 seconds. The repository's top-level Wrangler config currently specifies namespace `1001`; reconcile preview/production rate-limit namespace IDs before deploying from Wrangler so the deployed binding matches the intended environment.

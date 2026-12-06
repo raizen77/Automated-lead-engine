@@ -85,20 +85,23 @@ export default {
       return json({ error: "Lead intake is not configured. Please contact the business directly." }, 503);
     }
 
+    if (!env.LEAD_RATE_LIMITER || typeof env.LEAD_RATE_LIMITER.limit !== "function") {
+      console.error("Cleaning lead rate limiter binding is missing");
+      return json({ error: "Online requests are temporarily unavailable. Please contact the business directly." }, 503);
+    }
+
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-    if (env.LEAD_RATE_LIMITER) {
-      try {
-        const { success } = await env.LEAD_RATE_LIMITER.limit({ key: ip });
-        if (!success) {
-          return Response.json(
-            { error: "Too many requests. Please wait a minute and try again." },
-            { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } }
-          );
-        }
-      } catch (error) {
-        console.error("Cleaning lead rate limiter unavailable", error?.name || "UnknownError");
-        return json({ error: "Online requests are temporarily unavailable. Please contact the business directly." }, 503);
+    try {
+      const { success } = await env.LEAD_RATE_LIMITER.limit({ key: ip });
+      if (!success) {
+        return Response.json(
+          { error: "Too many requests. Please wait a minute and try again." },
+          { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } }
+        );
       }
+    } catch (error) {
+      console.error("Cleaning lead rate limiter unavailable", error?.name || "UnknownError");
+      return json({ error: "Online requests are temporarily unavailable. Please contact the business directly." }, 503);
     }
 
     const prefix = (env.LEAD_UID_PREFIX || "CLN")

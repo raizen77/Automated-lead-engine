@@ -3,6 +3,9 @@ main = "worker/index.js"
 compatibility_date = "2026-12-05"
 workers_dev = true
 
+[vars]
+LEAD_INTAKE_ENABLED = "false"
+
 [assets]
 directory = "./website"
 binding = "ASSETS"

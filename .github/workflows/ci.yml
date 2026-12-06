@@ -13,7 +13,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Test cleaning lead validation
+      - name: Validate and package Cloudflare Worker and static assets
+        run: npx --yes wrangler deploy --dry-run
+      - name: Test cleaning lead validation and Worker handler
         run: node --test tests/*.test.mjs
       - uses: actions/setup-python@v5
         with:

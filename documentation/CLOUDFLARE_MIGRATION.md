@@ -12,7 +12,7 @@ Current working branch: `migration/cloudflare-primary`
 - `CLEANING_MAKE_WEBHOOK_URL` is a Cloudflare secret binding. Never reveal or commit its value.
 - `LEAD_RATE_LIMITER` is configured for 10 requests per 60 seconds per IP key. Cloudflare documents this as approximate and location-dependent, not a strict global limit.
 - Make writes the lead to Google Sheets using RAW value handling, records the request ID in its Data Store and sends an escaped HTML notification to staff.
-- A final Make Webhook Response module returns success after those core steps complete; the Worker timeout can still happen first if downstream processing is slow.
+- A final Make Webhook Response module follows the new-lead write and staff notification. Duplicate requests short-circuit after the duplicate lookup and do not create another row/email. The Worker timeout can still happen before the response arrives.
 - AI enrichment is not in the core V1 path.
 
 ## Cloudflare environments

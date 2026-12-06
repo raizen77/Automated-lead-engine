@@ -37,6 +37,7 @@ Sequential processing is enabled to reduce races between duplicate lookup and id
 - Google Sheets writes use RAW so customer strings cannot be interpreted as formulas.
 - Gmail raw HTML escapes all customer-controlled fields.
 - Webhook URL remains a Cloudflare secret and is not committed to source.
+- Worker requires Make's explicit JSON completion acknowledgement (`created:true` or `duplicate:true`); generic `200 Accepted` is not treated as success.
 - No customer data or credentials are stored in Git.
 
 ## Remaining risks
@@ -48,6 +49,7 @@ The workflow spans multiple services without a shared transaction:
 - Sequential execution can block later webhook processing behind an incomplete execution, depending on Make's failure handling.
 - The final Webhook Response module returns after the new-lead write and staff notification. Duplicate-filtered requests short-circuit. The Worker does not query Make's active state, so the intake feature flag must stay disabled unless Make is active and monitored; an inactive webhook may return a generic queue acknowledgement.
 - The webhook queue has a finite limit; do not leave a live form enabled while Make is inactive.
+- The new flow writes the Data Store key after Gmail. A failure at that final key-write can cause a retry to add another Sheet row and send another email; request IDs in the Sheet allow staff to identify this partial-failure duplicate.
 - Rate limiting is approximate and location-dependent.
 - The live rate-limit threshold and updated Make flow have not yet been acceptance-tested after the latest hardening.
 

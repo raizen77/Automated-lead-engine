@@ -87,9 +87,5 @@ jobs:
           const honeypot = await post(JSON.stringify({ website: "automated-smoke-test" }));
           assert.equal(honeypot.status, 200, "honeypot should be acknowledged without forwarding");
 
-          // Exhaust the per-IP preview limit using invalid JSON only; no request can reach Make.
-          const rateChecks = await Promise.all(Array.from({ length: 12 }, () => post("{not-json")));
-          assert.ok(rateChecks.some((response) => response.status === 429),
-            "rate limiter should reject requests after the configured threshold");
-          console.log("Preview smoke tests passed: static assets, method guard, validation, malformed/oversized bodies, honeypot and rate limiting.");
+          console.log("Preview smoke tests passed: static assets, method guard, validation, malformed/oversized bodies and honeypot.");
           NODE

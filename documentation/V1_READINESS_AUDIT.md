@@ -20,22 +20,22 @@ Scope: Cleaning V1 preview and supporting infrastructure
 
 Scenario: `Cleaning Lead Intake — V1`
 Scenario ID: internal Make reference only
-Current status: inactive
+Current status: error (Make disabled the scenario after a blueprint-validation failure)
 Incomplete executions: 0
-Queued webhook deliveries: 0
+Queued webhook deliveries: 2 (synthetic test deliveries; review/process deliberately before reactivation)
 Google Sheets and Gmail connections: healthy
 
 Current flow (edited and not yet re-tested after the latest branch changes):
 
 1. Receive the cleaning inquiry.
 2. Check the request ID in the Make Data Store.
-3. An if/else branch acknowledges an existing request ID with `{"ok":true,"duplicate":true}`.
-4. A new request writes one row to Google Sheets using `RAW` value handling.
-5. Gmail sends the staff alert with HTML-escaped customer fields.
+3. An if/else branch separates existing request IDs from new IDs. The duplicate branch currently sets a Make variable but does not yet return the required duplicate JSON acknowledgement.
+4. The new-lead branch writes one row to Google Sheets using `RAW` value handling.
+5. Gmail sends the staff alert with HTML-escaped customer fields and the request ID.
 6. The request ID is recorded in the Data Store only after the email step succeeds.
-7. The final Webhook Response returns `{"ok":true,"created":true}` only after the new-lead path completes.
+7. The final Webhook Response returns `{"ok":true,"created":true}` after the new-lead path completes.
 
-The duplicate and new-lead branches are separate terminal paths. The scenario remains inactive until the new graph is validated with synthetic data.
+The latest attempt to activate this graph failed with a Make blueprint-validation error (one problem). Make disabled the scenario. Two synthetic webhook deliveries are queued. Do not reactivate until the validation issue and queued items are resolved.
 
 AI summary generation and the follow-up row update have been removed from the core V1 path. This reduces per-lead operations and avoids an optional AI failure blocking the basic lead workflow. AI can be reconsidered later as a separate optional workflow.
 
@@ -63,7 +63,9 @@ AI summary generation and the follow-up row update have been removed from the co
 - [ ] Verify the disabled intake behavior on a real mobile browser.
 - [x] Earlier synthetic end-to-end test of the prior linear flow: Sheet insert, Gmail notification and Data Store key all completed; the received email showed customer-controlled HTML escaped.
 - [x] Earlier duplicate replay on that prior flow did not create a second row or send a second email.
-- [ ] Re-run one synthetic new-lead test and one duplicate replay against the current if/else branch design and explicit acknowledgement contract. The current Make graph has been rewired since the earlier successful test.
+- [ ] Resolve the current Make blueprint-validation failure. The main scenario is disabled (`error`), with zero incomplete executions and two synthetic webhook deliveries queued.
+- [ ] Finish the duplicate-branch response so the Worker receives `{ok:true,duplicate:true}`; the current duplicate branch only sets a variable.
+- [ ] Re-run one synthetic new-lead test and one duplicate replay against the corrected branch design and explicit acknowledgement contract.
 - [ ] Investigate the prior Make `warning` statuses. Make documents warnings as possible indicators of handled errors, incomplete executions, data-store capacity, or execution-duration limits; a zero module-error count alone does not explain the warning.
 - [ ] Controlled failure tests for Sheets insertion, Data Store write and Gmail delivery; verify how failed executions are stored, whether sequential processing blocks later requests, and how staff recover them.
 - [ ] Verify live Cloudflare rate-limit behavior in the preview environment. The binding is approximate and per Cloudflare location; do not present it as a strict global limit.

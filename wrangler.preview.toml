@@ -1,0 +1,18 @@
+name = "automated-lead-engine-preview"
+main = "worker/index.js"
+compatibility_date = "2026-12-05"
+account_id = "df6846b4bee33cb09e52d0bb69109f57"
+workers_dev = true
+
+[assets]
+directory = "./website"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[ratelimits]]
+name = "LEAD_RATE_LIMITER"
+namespace_id = "1002"
+
+[ratelimits.simple]
+limit = 10
+period = 60

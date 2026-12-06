@@ -20,7 +20,8 @@ Branch: `migration/cloudflare-primary`
 
 - [ ] Confirm a real browser form submission on the deployed preview, including mobile browser behavior.
 - [ ] Confirm the deployed preview serves the cleaning and HVAC pages, configuration JS, shared JS and CSS from Workers Static Assets.
-- [ ] Run deployed endpoint checks for malformed JSON, oversized bodies, honeypot acknowledgement and rate limiting. CI now performs these checks after each preview deploy using invalid/synthetic requests only.
+- [x] CI performs deployed preview checks for malformed JSON, oversized bodies and honeypot acknowledgement using invalid/synthetic requests only.
+- [ ] Verify live rate limiting separately. The configured Cloudflare limiter is approximate and the live threshold test was not deterministic from the GitHub runner; keep the handler-level 429 test and binding configuration check as the current evidence.
 - [ ] Perform one controlled valid lead test only after the client or operator explicitly approves it. Activate the Make intake scenario only for that test and deactivate immediately after.
 - [x] Add Make Break error handlers to the duplicate lookup, idempotency claim, Sheets insert, Claude summary, Sheets update and Gmail notification steps. Each retries up to 3 times at 5-minute intervals before leaving an incomplete execution for manual review.
 - [ ] Run a controlled synthetic failure test to verify retry timing and incomplete-execution handling. Do not activate the main webhook scenario for this test while it could receive real traffic.

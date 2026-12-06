@@ -5,7 +5,7 @@ account_id = "df6846b4bee33cb09e52d0bb69109f57"
 workers_dev = true
 
 [vars]
-LEAD_INTAKE_ENABLED = "true"
+LEAD_INTAKE_ENABLED = "false"
 
 [assets]
 directory = "./website"

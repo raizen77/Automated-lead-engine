@@ -35,6 +35,7 @@ Branch: `migration/cloudflare-primary`
 
 ### P1 — Client isolation and onboarding
 
+- [ ] Disconnect the legacy Netlify GitHub deployment integration after confirming the old Netlify URL is no longer used. Netlify is still generating a Deploy Preview for PR #3 even though Cloudflare is the intended hosting platform; its current preview deployment is ready and its GitHub status is successful.
 - [ ] Replace demo business name, phone, email, services, service areas and copy with client-approved details.
 - [ ] Move the lead Sheet, Gmail recipient and Make connections to client-owned accounts or document an explicit authorized agency-managed arrangement.
 - [ ] Replace the current internal notification destination before any customer-facing install.

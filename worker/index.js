@@ -17,17 +17,6 @@ export default {
       return json({ error: "Method not allowed" }, 405);
     }
 
-    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-    if (env.LEAD_RATE_LIMITER) {
-      const { success } = await env.LEAD_RATE_LIMITER.limit({ key: ip });
-      if (!success) return json({ error: "Too many requests. Please wait a minute and try again." }, 429);
-    }
-
-    const webhookUrl = env.CLEANING_MAKE_WEBHOOK_URL;
-    if (!webhookUrl) {
-      return json({ error: "Lead intake is not configured. Please contact the business directly." }, 503);
-    }
-
     const contentLength = Number(request.headers.get("content-length") || 0);
     if (contentLength > 16384) {
       return json({ error: "Your request is too large. Please shorten the additional details." }, 413);
@@ -47,6 +36,35 @@ export default {
     const result = validateLead(input);
     if (result.bot) return json({ ok: true });
     if (result.error) return json({ error: result.error }, 400);
+
+    // Intake is opt-in per environment. Preview and production stay closed
+    // until the matching Make webhook is active and acceptance-tested.
+    if (env.LEAD_INTAKE_ENABLED !== "true") {
+      return json({
+        error: "Online requests are temporarily unavailable. Please contact the business directly."
+      }, 503);
+    }
+
+    const webhookUrl = env.CLEANING_MAKE_WEBHOOK_URL;
+    if (!webhookUrl) {
+      return json({ error: "Lead intake is not configured. Please contact the business directly." }, 503);
+    }
+
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    if (env.LEAD_RATE_LIMITER) {
+      try {
+        const { success } = await env.LEAD_RATE_LIMITER.limit({ key: ip });
+        if (!success) {
+          return Response.json(
+            { error: "Too many requests. Please wait a minute and try again." },
+            { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": "60" } }
+          );
+        }
+      } catch (error) {
+        console.error("Cleaning lead rate limiter unavailable", error?.name || "UnknownError");
+        return json({ error: "Online requests are temporarily unavailable. Please contact the business directly." }, 503);
+      }
+    }
 
     const prefix = (env.LEAD_UID_PREFIX || "CLN")
       .toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) || "CLN";

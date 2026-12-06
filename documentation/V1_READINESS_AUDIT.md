@@ -20,7 +20,7 @@ Scope: Cleaning V1 preview and supporting infrastructure
 
 Scenario: `Cleaning Lead Intake — V1`
 Scenario ID: internal Make reference only
-Current status: temporarily active for the controlled acceptance test; preview intake is being switched back off before deactivation
+Current status: inactive
 Incomplete executions: 0
 Queued webhook deliveries: 0
 Google Sheets and Gmail connections: healthy
@@ -54,7 +54,7 @@ AI summary generation and the follow-up row update have been removed from the co
 ## P0 — Must pass before first client
 
 - [x] Run CI and verify the Cloudflare preview deployment and smoke tests for the code revision before the temporary acceptance window.
-- [ ] Complete the follow-up preview deployment with intake disabled again after the controlled test; keep Make active until the gate is confirmed closed, then deactivate it.
+- [x] Complete the follow-up preview deployment with intake disabled again after the controlled test; then deactivate Make immediately.
 - [ ] Verify the deployed preview returns 503 for a valid lead while the intake flag is false, with no new Make webhook delivery queued.
 - [ ] Verify the disabled intake behavior on a real mobile browser.
 - [x] Controlled synthetic end-to-end test of the updated Cleaning path: six modules ran without module errors, a Data Store key was recorded and the staff email was delivered. The email HTML was inspected and the injected-looking HTML was escaped.

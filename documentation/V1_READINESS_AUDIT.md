@@ -18,6 +18,7 @@ Branch: `migration/cloudflare-primary`
 
 ### P0 — Reliability and live acceptance
 
+- [ ] Escape all customer-controlled fields before inserting them into the raw-HTML Gmail notification, or switch the notification to plain text. The current Make email mapper inserts name, email, phone and details directly into HTML.
 - [ ] Confirm a real browser form submission on the deployed preview, including mobile browser behavior.
 - [ ] Confirm the deployed preview serves the cleaning and HVAC pages, configuration JS, shared JS and CSS from Workers Static Assets.
 - [x] CI performs deployed preview checks for malformed JSON, oversized bodies and honeypot acknowledgement using invalid/synthetic requests only.

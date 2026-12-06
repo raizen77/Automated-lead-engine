@@ -32,10 +32,12 @@ The local static server does not provide the Worker API. Form submissions should
 
 ## Important operating rules
 
-- A Make instant-webhook scenario must be active whenever a business expects live leads to be processed. An inactive Make webhook may queue requests; a successful webhook HTTP response is not proof that the full workflow completed.
+- A Make instant-webhook scenario must be active whenever a business expects live leads to be processed. An inactive Make webhook may queue requests. The Worker now requires an explicit JSON completion acknowledgement from Make; a generic `200 Accepted` is rejected.
 - Keep the shared preview intake disabled during development. Do not send valid preview submissions to the shared Make webhook while the scenario is inactive.
 - Before a client launch, create a client-specific webhook/secret, use client-owned or explicitly authorized Sheets/Gmail connections, replace the internal notification recipient, and verify the full workflow.
+- The Worker fails closed if the Cloudflare rate-limit binding is missing or unavailable. The configured Cloudflare limiter is approximate and location-dependent, not a strict global quota.
 - Monitor Make incomplete executions and recover failed leads. The current V1 does not have a separate durable queue or automated recovery service.
+- The Worker waits up to 10 seconds for Make's completion response. A timeout can occur while Make is still processing; the browser preserves the same request ID for safe retries.
 
 ## Client customization
 

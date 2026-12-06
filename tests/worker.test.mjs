@@ -122,7 +122,7 @@ test("forwards a valid normalized lead to Make and returns a lead UID", async ()
   let forwardedBody;
   globalThis.fetch = async (_url, options) => {
     forwardedBody = JSON.parse(options.body);
-    return new Response("accepted", { status: 200 });
+    return new Response(JSON.stringify({ ok: true, created: true }), { status: 200, headers: { "Content-Type": "application/json" } });
   };
   try {
     const response = await worker.fetch(request(JSON.stringify(validPayload({ email: " TAYLOR@EXAMPLE.COM " }))), env());
@@ -133,6 +133,34 @@ test("forwards a valid normalized lead to Make and returns a lead UID", async ()
     assert.equal(forwardedBody.email, "taylor@example.com");
     assert.equal(forwardedBody.consent, true);
     assert.equal(forwardedBody.website, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("accepts a confirmed duplicate acknowledgement without inventing a new lead UID", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response(
+    JSON.stringify({ ok: true, duplicate: true }),
+    { status: 200, headers: { "Content-Type": "application/json" } }
+  );
+  try {
+    const response = await worker.fetch(request(JSON.stringify(validPayload())), env());
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, duplicate: true });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("rejects Make's default queue acknowledgement as unconfirmed processing", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("Accepted", { status: 200 });
+  try {
+    const response = await worker.fetch(request(JSON.stringify(validPayload())), env());
+    assert.equal(response.status, 502);
+    assert.match((await response.json()).error, /couldn't confirm/i);
   } finally {
     globalThis.fetch = originalFetch;
   }

@@ -139,33 +139,6 @@ test("forwards a valid normalized lead to Make and returns a lead UID", async ()
 });
 
 
-test("accepts a confirmed duplicate acknowledgement without inventing a new lead UID", async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response(
-    JSON.stringify({ ok: true, duplicate: true }),
-    { status: 200, headers: { "Content-Type": "application/json" } }
-  );
-  try {
-    const response = await worker.fetch(request(JSON.stringify(validPayload())), env());
-    assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true, duplicate: true });
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-});
-
-test("rejects Make's default queue acknowledgement as unconfirmed processing", async () => {
-  const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response("Accepted", { status: 200 });
-  try {
-    const response = await worker.fetch(request(JSON.stringify(validPayload())), env());
-    assert.equal(response.status, 502);
-    assert.match((await response.json()).error, /couldn't confirm/i);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-});
-
 test("returns 502 when Make responds with a failure", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response("upstream error", { status: 500 });

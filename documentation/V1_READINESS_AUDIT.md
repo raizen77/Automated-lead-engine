@@ -49,17 +49,17 @@ AI summary generation and the follow-up row update have been removed from the co
 - [x] Gmail HTML fields use Make's `escapeHTML()`.
 - [x] Sequential Make processing reduces duplicate-request races.
 - [x] The duplicate lookup has a bounded retry handler.
-- [x] Main Make scenario remains inactive after edits; no tests have been run against the modified workflow.
+- [x] Main Make scenario is inactive after controlled tests; all three scenarios are inactive, incomplete executions are zero and the main webhook queue is empty.
 
 ## P0 — Must pass before first client
 
 - [x] Run CI and verify the Cloudflare preview deployment and smoke tests for the code revision before the temporary acceptance window.
 - [x] Complete the follow-up preview deployment with intake disabled again after the controlled test; then deactivate Make immediately.
-- [ ] Verify the deployed preview returns 503 for a valid lead while the intake flag is false, with no new Make webhook delivery queued.
+- [x] Verify the deployed preview returns 503 for a valid lead while the intake flag is false, with no new Make webhook delivery queued.
 - [ ] Verify the disabled intake behavior on a real mobile browser.
-- [x] Controlled synthetic end-to-end test of the updated Cleaning path: six modules ran without module errors, a Data Store key was recorded and the staff email was delivered. The email HTML was inspected and the injected-looking HTML was escaped.
+- [x] Controlled synthetic end-to-end test of the linear Cleaning path: six modules ran without module errors, a Data Store key was recorded and the staff email was delivered. The email HTML was inspected and the injected-looking HTML was escaped.
 - [x] Duplicate replay with the same request ID: the second execution used only the webhook and duplicate lookup (2 operations); it did not run Sheets, Data Store AddRecord or Gmail, and the Data Store record count did not increase.
-- [ ] Investigate why Make labels the successful new-lead and duplicate executions as `warning` even though every executed module reports zero errors. The duplicate path currently short-circuits before the final Webhook Response module and receives Make's default 200 acknowledgement.
+- [ ] Investigate why Make labels successful new-lead and duplicate executions as `warning` even though every executed module reports zero errors. The duplicate path currently short-circuits before the final Webhook Response module and receives Make's default 200 acknowledgement.
 - [x] Controlled duplicate replay with the same request ID: no second row or email.
 - [ ] Controlled failure tests for Sheets insertion, Data Store write and Gmail delivery; verify how failed executions are stored, whether sequential processing blocks later requests, and how staff recover them.
 - [ ] Verify live Cloudflare rate-limit behavior in the preview environment. The binding is approximate and per Cloudflare location; do not present it as a strict global limit.
@@ -74,7 +74,7 @@ The workflow spans Google Sheets, Make Data Store and Gmail. These services do n
 - If the Data Store key is written but Gmail fails, a duplicate request will be stopped and will not automatically resend the notification.
 - Automatic retries were intentionally removed from non-idempotent steps because uncertain retries can create duplicate rows or emails.
 - Make sequential processing can hold later webhook deliveries behind a stored incomplete execution. The webhook queue has a finite limit.
-- The Cloudflare Worker receives the Make webhook's HTTP acceptance response, not proof that the entire Make scenario completed.
+- The Cloudflare Worker receives the Make webhook's HTTP response but does not independently verify Make's active state or parse the response body. The environment intake gate is therefore a critical manual control.
 - The Worker has a 10-second upstream timeout. A timeout can occur after Make has already accepted the webhook; the persistent request ID is what makes a customer retry safe from normal duplicate processing.
 
 These are the main remaining reliability risks. They require controlled failure testing and a documented manual recovery procedure before client launch.

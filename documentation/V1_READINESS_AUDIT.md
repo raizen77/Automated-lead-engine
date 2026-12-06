@@ -25,14 +25,17 @@ Incomplete executions: 0
 Queued webhook deliveries: 0
 Google Sheets and Gmail connections: healthy
 
-Current flow:
+Current flow (edited and not yet re-tested after the latest branch changes):
 
 1. Receive the cleaning inquiry.
 2. Check the request ID in the Make Data Store.
-3. If the request ID is new and required fields/consent are present, insert one row into Google Sheets using `RAW` value handling.
-4. Record the request ID in the Data Store.
-5. Send a staff email alert. Customer-controlled HTML values are passed through `escapeHTML()`.
-6. Return a final webhook response only after the core lead-write and staff-notification steps complete.
+3. An if/else branch acknowledges an existing request ID with `{"ok":true,"duplicate":true}`.
+4. A new request writes one row to Google Sheets using `RAW` value handling.
+5. Gmail sends the staff alert with HTML-escaped customer fields.
+6. The request ID is recorded in the Data Store only after the email step succeeds.
+7. The final Webhook Response returns `{"ok":true,"created":true}` only after the new-lead path completes.
+
+The duplicate and new-lead branches are separate terminal paths. The scenario remains inactive until the new graph is validated with synthetic data.
 
 AI summary generation and the follow-up row update have been removed from the core V1 path. This reduces per-lead operations and avoids an optional AI failure blocking the basic lead workflow. AI can be reconsidered later as a separate optional workflow.
 
@@ -43,12 +46,13 @@ AI summary generation and the follow-up row update have been removed from the co
 - [x] Browser request ID is persisted across retries and cleared only after success.
 - [x] Cloudflare intake feature flag is opt-in. Both preview and production Wrangler configs set `LEAD_INTAKE_ENABLED = "false"`.
 - [x] Valid leads are rejected with HTTP 503 while intake is disabled, rather than being queued at an inactive Make webhook.
-- [x] Worker fails closed with HTTP 503 if the rate limiter is unavailable.
+- [x] Worker fails closed with HTTP 503 if the rate limiter binding is missing or unavailable.
 - [x] Rate limiting is applied after validation; a rejected request returns HTTP 429 with `Retry-After: 60`.
 - [x] Google Sheets add/update modules use `RAW`, not `USER_ENTERED`, so customer text is not interpreted as a formula.
 - [x] Gmail HTML fields use Make's `escapeHTML()`.
 - [x] Sequential Make processing reduces duplicate-request races.
 - [x] The duplicate lookup has a bounded retry handler.
+- [x] The Worker parses Make's JSON response and rejects generic `200 Accepted`; it requires explicit `created:true` or `duplicate:true` acknowledgement.
 - [x] Main Make scenario is inactive after controlled tests; all three scenarios are inactive, incomplete executions are zero and the main webhook queue is empty.
 
 ## P0 — Must pass before first client
@@ -57,10 +61,10 @@ AI summary generation and the follow-up row update have been removed from the co
 - [x] Complete the follow-up preview deployment with intake disabled again after the controlled test; then deactivate Make immediately.
 - [x] Verify the deployed preview returns 503 for a valid lead while the intake flag is false, with no new Make webhook delivery queued.
 - [ ] Verify the disabled intake behavior on a real mobile browser.
-- [x] Controlled synthetic end-to-end test of the linear Cleaning path: six modules ran without module errors, a Data Store key was recorded and the staff email was delivered. The email HTML was inspected and the injected-looking HTML was escaped.
-- [x] Duplicate replay with the same request ID: the second execution used only the webhook and duplicate lookup (2 operations); it did not run Sheets, Data Store AddRecord or Gmail, and the Data Store record count did not increase.
-- [ ] Investigate why Make labels successful new-lead and duplicate executions as `warning` even though every executed module reports zero errors. The duplicate path currently short-circuits before the final Webhook Response module and receives Make's default 200 acknowledgement.
-- [x] Controlled duplicate replay with the same request ID: no second row or email.
+- [x] Earlier synthetic end-to-end test of the prior linear flow: Sheet insert, Gmail notification and Data Store key all completed; the received email showed customer-controlled HTML escaped.
+- [x] Earlier duplicate replay on that prior flow did not create a second row or send a second email.
+- [ ] Re-run one synthetic new-lead test and one duplicate replay against the current if/else branch design and explicit acknowledgement contract. The current Make graph has been rewired since the earlier successful test.
+- [ ] Investigate the prior Make `warning` statuses. Make documents warnings as possible indicators of handled errors, incomplete executions, data-store capacity, or execution-duration limits; a zero module-error count alone does not explain the warning.
 - [ ] Controlled failure tests for Sheets insertion, Data Store write and Gmail delivery; verify how failed executions are stored, whether sequential processing blocks later requests, and how staff recover them.
 - [ ] Verify live Cloudflare rate-limit behavior in the preview environment. The binding is approximate and per Cloudflare location; do not present it as a strict global limit.
 - [ ] Confirm the exact customer-facing success/error wording and test the form in mobile Safari/Chrome.
@@ -71,10 +75,10 @@ AI summary generation and the follow-up row update have been removed from the co
 The workflow spans Google Sheets, Make Data Store and Gmail. These services do not share one atomic transaction.
 
 - If the Sheet row is created but the Data Store key write fails, a retry may create a duplicate row unless the incomplete execution is resolved carefully.
-- If the Data Store key is written but Gmail fails, a duplicate request will be stopped and will not automatically resend the notification.
+- The current flow sends Gmail before writing the Data Store key. If Gmail fails, the request ID is not yet recorded; a customer retry can create a second Sheet row before a successful notification. If the email succeeds but the Data Store write fails, a retry can create a duplicate row and email. The Sheet stores the request ID to support manual deduplication. This failure window still needs controlled testing and a documented recovery procedure.
 - Automatic retries were intentionally removed from non-idempotent steps because uncertain retries can create duplicate rows or emails.
 - Make sequential processing can hold later webhook deliveries behind a stored incomplete execution. The webhook queue has a finite limit.
-- The Cloudflare Worker receives the Make webhook's HTTP response but does not independently verify Make's active state or parse the response body. The environment intake gate is therefore a critical manual control.
+- The Worker requires a JSON completion acknowledgement from Make, but it cannot independently query whether the Make scenario is active. The environment intake gate remains a critical manual control.
 - The Worker has a 10-second upstream timeout. A timeout can occur after Make has already accepted the webhook; the persistent request ID is what makes a customer retry safe from normal duplicate processing.
 
 These are the main remaining reliability risks. They require controlled failure testing and a documented manual recovery procedure before client launch.

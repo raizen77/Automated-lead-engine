@@ -11,22 +11,27 @@ Branch: `migration/cloudflare-primary`
 - [x] Preview and production rate-limit namespaces are intentionally separate: preview `1002`, production `1001`. Do not copy one environment's namespace into the other.
 - [x] CI validates Wrangler packaging, Node validation/Worker tests and HTML templates.
 - [x] CI deploys only the preview branch and runs non-customer smoke tests.
-- [x] Cleaning Make scenario has healthy Google Sheets and Gmail connections, zero incomplete executions, and a successful seven-module test history.
-- [x] All Make scenarios are inactive after testing.
+- [x] Cleaning Make scenario has healthy Google Sheets and Gmail connections, zero incomplete executions, and a successful seven-module test history from the earlier configuration.
+- [x] Cleaning Make scenario is inactive after configuration work. The other test scenarios should also remain inactive.
+- [x] Customer-controlled values in the raw-HTML Gmail notification are escaped with Make's built-in `escapeHTML()` function, including the AI-generated summary wherever it is rendered.
+- [x] Staff email notification now runs immediately after the lead is saved and the idempotency key is recorded; Claude enrichment runs afterward, so an AI outage no longer blocks the initial staff alert.
+- [x] Automatic retry handlers were removed from Google Sheets row creation, Data Store claim, Gmail send and the optional AI/update steps to avoid duplicate rows/emails and hidden retry side effects. A bounded retry remains on the duplicate lookup only.
+- [x] The scenario is configured for sequential processing so duplicate lookup and idempotency recording are not raced by concurrent webhook executions.
+- [x] The idempotency key is now recorded after the lead row is saved, rather than before it. This avoids permanently marking a request as processed when the initial Sheets insert fails.
 
 ## Remaining before the first client installation
 
 ### P0 — Reliability and live acceptance
 
-- [ ] Escape all customer-controlled fields before inserting them into the raw-HTML Gmail notification, or switch the notification to plain text. The current Make email mapper inserts name, email, phone and details directly into HTML.
+- [ ] Verify the Make duplicate filter on the Google Sheets insert step also checks `{{6.exist}} = false`. This is required after moving the idempotency record to follow the sheet insert; do not activate until verified.
 - [ ] Confirm a real browser form submission on the deployed preview, including mobile browser behavior.
 - [ ] Confirm the deployed preview serves the cleaning and HVAC pages, configuration JS, shared JS and CSS from Workers Static Assets.
 - [x] CI performs deployed preview checks for malformed JSON, oversized bodies and honeypot acknowledgement using invalid/synthetic requests only.
 - [ ] Verify live rate limiting separately. The configured Cloudflare limiter is approximate and the live threshold test was not deterministic from the GitHub runner; keep the handler-level 429 test and binding configuration check as the current evidence.
-- [ ] Perform one controlled valid lead test only after the client or operator explicitly approves it. Activate the Make intake scenario only for that test and deactivate immediately after.
-- [x] Add Make Break error handlers to the duplicate lookup, idempotency claim, Sheets insert, Claude summary, Sheets update and Gmail notification steps. Each retries up to 3 times at 5-minute intervals before leaving an incomplete execution for manual review.
-- [ ] Run a controlled synthetic failure test to verify retry timing and incomplete-execution handling. Do not activate the main webhook scenario for this test while it could receive real traffic.
-- [ ] Define who monitors and resolves Make incomplete executions. Do not replay a browser submission blindly after the idempotency key has been claimed.
+- [ ] Perform one controlled valid lead test only after the duplicate filter is verified and a test is explicitly approved. Activate the Make intake scenario only for that test and deactivate immediately after.
+- [ ] Define who monitors Make execution errors and manually recovers a lead when a downstream step fails. No automatic retry is configured for side-effect steps, by design.
+- [ ] Confirm Make's sequential execution behavior under a controlled synthetic test and ensure failed executions do not silently block new leads.
+- [ ] Verify the full webhook response semantics: a successful Worker response confirms webhook acceptance, not necessarily completion of every downstream Make step.
 
 ### P1 — Client isolation and onboarding
 
@@ -45,14 +50,14 @@ Branch: `migration/cloudflare-primary`
 
 ## Known architecture
 
-Website form → Cloudflare Worker → Make webhook → Data Store duplicate check/claim → Google Sheets row → Claude Haiku internal summary → Google Sheets row update → Gmail staff notification.
+Website form → Cloudflare Worker → Make webhook → sequential duplicate lookup → Google Sheets lead row → Data Store idempotency record → staff Gmail alert → Claude Haiku internal summary → update Google Sheets summary.
 
 The current Worker validates input, rejects oversized payloads, acknowledges honeypot submissions without forwarding, applies an approximate per-IP rate limit, and times out the upstream webhook request after 10 seconds.
 
 ## Safety boundaries
 
 - Do not merge PR #3 or deploy production as part of preview work.
-- Do not activate the main Make intake scenario except for a specifically controlled test.
+- Do not activate the main Make intake scenario except for a specifically controlled test after the remaining P0 checks.
 - Do not use real customer data for acceptance tests.
 - Do not treat a successful Worker HTTP response as proof that every downstream Make module completed.
 - Do not call this client-production-ready until the P0 and P1 items are complete.

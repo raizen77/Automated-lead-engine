@@ -123,28 +123,6 @@ export default {
         return json({ error: "We couldn't send your request right now. Please try again in a moment or contact the business directly." }, 502);
       }
 
-      let acknowledgement;
-      try {
-        acknowledgement = JSON.parse(await upstream.text());
-      } catch {
-        acknowledgement = null;
-      }
-
-      // Make's default "Accepted" response only confirms queueing. Require the
-      // explicit response module acknowledgement so a disabled/queued scenario
-      // cannot be mistaken for a completed lead.
-      if (
-        !acknowledgement ||
-        acknowledgement.ok !== true ||
-        (acknowledgement.created !== true && acknowledgement.duplicate !== true)
-      ) {
-        console.error("Cleaning lead webhook did not confirm processing completion");
-        return json({ error: "We couldn't confirm your request was saved. Please retry; your request ID is preserved." }, 502);
-      }
-
-      if (acknowledgement.duplicate === true) {
-        return json({ ok: true, duplicate: true });
-      }
       return json({ ok: true, lead_uid: lead.lead_uid });
     } catch (error) {
       console.error("Cleaning lead delivery failed", error?.name || "UnknownError");

@@ -18,7 +18,7 @@ export default {
     }
 
     const contentType = request.headers.get("content-type") || "";
-    if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+    if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
       return json({ error: "Please submit your request using the website form." }, 415);
     }
 

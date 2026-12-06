@@ -1,6 +1,7 @@
 (() => {
   const config = window.LEAD_ENGINE_CONFIG || {};
   const pendingRequestKey = "lead-engine:cleaning:pending-request-id";
+  let volatileRequestId = null;
 
   const setText = (id, value) => {
     const element = document.getElementById(id);
@@ -14,7 +15,7 @@
 
   const phoneLink = document.getElementById("phone-link");
   if (phoneLink && config.phone) {
-    phoneLink.href = `tel:${config.phone.replace(/[^+\d]/g, "")}`;
+    phoneLink.href = `tel:${config.phone.replace(/[^+\\d]/g, "")}`;
   }
 
   const emailLink = document.getElementById("email-link");
@@ -27,12 +28,14 @@
     try {
       let requestId = localStorage.getItem(pendingRequestKey);
       if (!requestId) {
-        requestId = crypto.randomUUID();
+        requestId = volatileRequestId || crypto.randomUUID();
+        volatileRequestId = requestId;
         localStorage.setItem(pendingRequestKey, requestId);
       }
       return requestId;
     } catch {
-      return crypto.randomUUID();
+      volatileRequestId ||= crypto.randomUUID();
+      return volatileRequestId;
     }
   };
 
@@ -73,6 +76,7 @@
       }
 
       form.reset();
+      volatileRequestId = null;
       try {
         localStorage.removeItem(pendingRequestKey);
       } catch {

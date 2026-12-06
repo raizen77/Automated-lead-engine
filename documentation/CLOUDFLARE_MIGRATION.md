@@ -11,8 +11,9 @@ Current working branch: `migration/cloudflare-primary`
 - Both Wrangler configs set `LEAD_INTAKE_ENABLED = "false"` by default. This is intentional: do not queue preview requests while the Make scenario is inactive.
 - `CLEANING_MAKE_WEBHOOK_URL` is a Cloudflare secret binding. Never reveal or commit its value.
 - `LEAD_RATE_LIMITER` is configured for 10 requests per 60 seconds per IP key. Cloudflare documents this as approximate and location-dependent, not a strict global limit.
-- Make writes the lead to Google Sheets using RAW value handling, records the request ID in its Data Store and sends an escaped HTML notification to staff.
-- A final Make Webhook Response module follows the new-lead write and staff notification. Duplicate requests short-circuit after the duplicate lookup and do not create another row/email. The Worker timeout can still happen before the response arrives.
+- Make checks the request ID, routes existing IDs to an explicit duplicate response, and routes new leads through Google Sheets (RAW), escaped Gmail notification, Data Store key creation and a final explicit completion response.
+- The Worker requires JSON `{ok:true,created:true}` or `{ok:true,duplicate:true}` from Make. A generic `200 Accepted` is rejected as unconfirmed processing.
+- The rate-limit binding is mandatory: a missing binding or runtime failure returns HTTP 503 instead of silently bypassing protection.
 - AI enrichment is not in the core V1 path.
 
 ## Cloudflare environments
@@ -43,9 +44,9 @@ For a real client launch, the instant-webhook scenario must be active whenever t
 
 ## Known reliability limits
 
-The Make flow is not an atomic transaction across Google Sheets, the Data Store and Gmail. If a row is created but the idempotency record fails, retrying can create a duplicate row. If the idempotency record succeeds but Gmail fails, duplicate requests will be suppressed and the notification needs manual recovery. Automatic retries on these non-idempotent steps are disabled to avoid duplicate side effects.
+The Make flow is not an atomic transaction across Google Sheets, Gmail and the Data Store. The current new-lead order is Sheet row → Gmail alert → Data Store key → completion response. If Gmail fails, no key is written; a retry can create a second Sheet row before the alert succeeds. If Gmail succeeds but the Data Store key write fails, a retry can create a duplicate row and email. The request ID is stored in the Sheet and included in the email to support manual deduplication. This is a known P0 recovery gap, not an atomic exactly-once guarantee.
 
-A successful Make webhook HTTP response means the webhook accepted the request; it does not prove all downstream modules completed. The Worker times out the upstream request after 10 seconds, and a timeout can occur after Make has accepted the webhook. The browser's persistent request ID supports safe retries for normal duplicate deliveries.
+The Worker waits up to 10 seconds for Make's final response. A timeout can occur while Make is still processing; the persistent browser request ID allows a retry to be recognized as a duplicate after the first run finishes. The Worker rejects Make's generic `200 Accepted` response, but a timeout still requires the customer to retry or the operator to investigate the Make execution.
 
 ## Legacy Netlify
 

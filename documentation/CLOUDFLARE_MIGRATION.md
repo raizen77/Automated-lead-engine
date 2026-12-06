@@ -8,8 +8,9 @@ Current working branch: `migration/cloudflare-primary`
 - Static cleaning and HVAC templates are served from Cloudflare Workers Static Assets.
 - Cleaning submissions use `POST /api/cleaning-lead` on the same origin.
 - The Worker validates the request and forwards valid leads to the private Make webhook only when `LEAD_INTAKE_ENABLED` is exactly `"true"`.
-- Both Wrangler configs set `LEAD_INTAKE_ENABLED = "false"` by default. This is intentional: do not queue preview requests while the Make scenario is inactive.
-- `CLEANING_MAKE_WEBHOOK_URL` is a Cloudflare secret binding. Never reveal or commit its value.
+- Both Wrangler configs set `LEAD_INTAKE_ENABLED = "false"` by default. The deployed preview currently has the flag false; do not queue preview requests while the new Make scenario is inactive.
+- `CLEANING_MAKE_WEBHOOK_URL` is a Cloudflare secret binding and has been rotated to the new Make candidate scenario webhook (scenario 7327248). Never reveal or commit its value.
+- The new candidate Make scenario is inactive pending a controlled end-to-end acceptance test; the older scenario 7317163 is disabled after blueprint validation failures and must not be reactivated.
 - `LEAD_RATE_LIMITER` is configured for 10 requests per 60 seconds per IP key. Cloudflare documents this as approximate and location-dependent, not a strict global limit.
 - Make checks the request ID, routes existing IDs to an explicit duplicate response, and routes new leads through Google Sheets (RAW), escaped Gmail notification, Data Store key creation and a final explicit completion response.
 - The Worker requires JSON `{ok:true,created:true}` or `{ok:true,duplicate:true}` from Make. A generic `200 Accepted` is rejected as unconfirmed processing.

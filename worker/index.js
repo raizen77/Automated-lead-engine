@@ -5,6 +5,36 @@ const json = (body, status = 200) => Response.json(body, {
   headers: { "Cache-Control": "no-store" }
 });
 
+const readBodyLimited = async (request, maxBytes) => {
+  const reader = request.body?.getReader();
+  if (!reader) return { text: "" };
+
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        return { tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { text: new TextDecoder().decode(bytes) };
+};
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -29,11 +59,11 @@ export default {
 
     let input;
     try {
-      const raw = await request.text();
-      if (new TextEncoder().encode(raw).byteLength > 16384) {
+      const body = await readBodyLimited(request, 16384);
+      if (body.tooLarge) {
         return json({ error: "Your request is too large. Please shorten the additional details." }, 413);
       }
-      input = JSON.parse(raw);
+      input = JSON.parse(body.text);
     } catch {
       return json({ error: "We couldn't read your request. Please refresh the page and try again." }, 400);
     }

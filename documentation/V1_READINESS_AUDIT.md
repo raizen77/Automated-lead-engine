@@ -14,28 +14,30 @@ Scope: Cleaning V1 preview and supporting infrastructure
 - [x] GitHub CI validates Wrangler packaging, Worker/validation tests and HTML templates.
 - [x] Preview deployment workflow deploys only the migration branch after CI succeeds.
 - [x] No webhook secret value is committed to the public repository.
-- [x] The old Netlify project/configuration still exists as legacy rollback material and is still generating Deploy Previews. It is not the intended hosting path; disconnect its GitHub integration after confirming the old URL is unused.
+- [x] Netlify GitHub integration disconnected; legacy Netlify config and function files removed from this branch. Cloudflare is the sole supported hosting path.
 
 ## Current Cleaning Make workflow
 
-Current candidate scenario: `Cleaning Lead Intake — V1 Router Build` (Make scenario 7327269)
-Status: inactive, pending direct Make acceptance test
+Current scenario: `Main Lead Automation System` (Make scenario 7327269)
+Status: inactive; current inspected module list has no final Webhook Response module
 Incomplete executions: 0
 Queued webhook deliveries: 0
 
 Legacy predecessors: scenario 7317163 (linear branch attempt) and 7327248 (if/else + merge attempt), both disabled/error and not to be reactivated. Their test queues are not used by the new candidate.
 Google Sheets and Gmail connections: healthy
 
-Current candidate flow (router-based scenario created; activation and direct Make acceptance test pending):
+Current inspected flow:
 
 1. Receive the cleaning inquiry.
 2. Check the request ID in the Make Data Store.
-3. A router sends new request IDs down the lead-processing route (Sheets RAW → escaped Gmail alert → Data Store key) and all requests down a final response route.
-4. The final route returns a static `{ok:true,completed:true}` acknowledgement only after the new-lead route has run or the duplicate route has been skipped.
+3. For new requests, write a Google Sheets row (RAW).
+4. Register the request ID in the Data Store.
+5. Generate the Claude summary; its error handler is configured to skip the AI step if unavailable.
+6. Send the Gmail notification.
 
-The new router blueprint was accepted by Make's scenario-create validator. It has not yet passed an activation or end-to-end test. The preview Cloudflare secret still points to the previous failed candidate; update it to the new router scenario webhook only after the direct Make test passes.
+The current inspected scenario has no final Webhook Response module. The Worker requires an explicit JSON completion acknowledgement, so the response contract remains a merge blocker. The current Cloudflare secret value has not been independently verified against this scenario's webhook; never expose the value.
 
-AI summary generation and the follow-up row update have been removed from the core V1 path. This reduces per-lead operations and avoids an optional AI failure blocking the basic lead workflow. AI can be reconsidered later as a separate optional workflow.
+Claude summary generation is present in the current scenario. Its error handler is configured to skip AI enrichment if the Claude step fails.
 
 ## Security and reliability hardening
 
@@ -61,10 +63,10 @@ AI summary generation and the follow-up row update have been removed from the co
 - [ ] Verify the disabled intake behavior on a real mobile browser.
 - [x] Earlier synthetic end-to-end test of the prior linear flow: Sheet insert, Gmail notification and Data Store key all completed; the received email showed customer-controlled HTML escaped.
 - [x] Earlier duplicate replay on that prior flow did not create a second row or send a second email.
-- [x] Replace the failed predecessor with a router-based scenario and a single final Webhook Response module; the scenario blueprint was created successfully.
-- [ ] Confirm the router-based scenario activates without validation errors.
-- [ ] Directly test one synthetic new lead and one duplicate replay through the helper scenario. Confirm exactly one Sheet row and one email, and that both responses contain `{ok:true,completed:true}`.
-- [ ] Rotate the preview Worker secret to the new scenario webhook and test the full Cloudflare → Make path after the direct Make test passes.
+- [ ] Add and configure the final Webhook Response behavior for both new leads and duplicates.
+- [ ] Confirm the updated scenario activates without validation errors.
+- [ ] Directly test one synthetic new lead and one duplicate replay. Confirm exactly one Sheet row and one email, and verify Worker-compatible JSON acknowledgements for both paths.
+- [ ] Verify the preview Worker secret points to the current scenario webhook, then test the full Cloudflare → Make path.
 - [ ] Confirm the new scenario is deactivated immediately after the test, incomplete executions are zero and its webhook queue is empty.
 - [ ] Investigate the prior Make `warning` statuses. Make documents warnings as possible indicators of handled errors, incomplete executions, data-store capacity, or execution-duration limits; a zero module-error count alone does not explain the warning.
 - [ ] Controlled failure tests for Sheets insertion, Data Store write and Gmail delivery; verify how failed executions are stored, whether sequential processing blocks later requests, and how staff recover them.
@@ -93,12 +95,12 @@ These are the main remaining reliability risks. They require controlled failure 
 - [ ] Replace business name, contact details, service descriptions and service area with owner-approved facts.
 - [ ] Add the client's privacy notice, appropriate consent wording, retention/deletion procedure and staff access controls.
 - [ ] Confirm domain ownership, HTTPS, DNS and handover/account ownership.
-- [ ] Disconnect the old Netlify GitHub integration after confirming the old Netlify URL is no longer needed.
+- [x] Disconnect Netlify from GitHub; remove the repository's legacy Netlify deployment files.
 
 ## P2 — Out of scope for the first client
 
 - [ ] HVAC is a static demo only; it has no connected backend or Make workflow.
-- [ ] AI triage/summary is not in the current core Cleaning V1 flow.
+- [ ] Measure Claude summary usefulness, latency and per-lead cost before deciding whether it belongs in the client-facing package.
 - [ ] Customer confirmation SMS/email, appointment booking, dispatch and CRM integrations are not included or verified.
 
 ## Deployment and safety boundaries

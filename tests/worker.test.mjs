@@ -50,6 +50,23 @@ test("returns 503 when the Make webhook secret is missing", async () => {
   assert.equal(response.status, 503);
 });
 
+
+test("rejects non-JSON submissions before forwarding", async () => {
+  const originalFetch = globalThis.fetch;
+  let forwarded = false;
+  globalThis.fetch = async () => { forwarded = true; return new Response("ok"); };
+  try {
+    const response = await worker.fetch(
+      request(JSON.stringify(validPayload()), { headers: { "Content-Type": "text/plain" } }),
+      env()
+    );
+    assert.equal(response.status, 415);
+    assert.equal(forwarded, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("returns 400 for malformed JSON", async () => {
   const response = await worker.fetch(request("{not-json"), env());
   assert.equal(response.status, 400);

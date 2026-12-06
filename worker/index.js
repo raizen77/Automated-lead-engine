@@ -17,6 +17,11 @@ export default {
       return json({ error: "Method not allowed" }, 405);
     }
 
+    const contentType = request.headers.get("content-type") || "";
+    if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+      return json({ error: "Please submit your request using the website form." }, 415);
+    }
+
     const contentLength = Number(request.headers.get("content-length") || 0);
     if (contentLength > 16384) {
       return json({ error: "Your request is too large. Please shorten the additional details." }, 413);

@@ -23,6 +23,21 @@ This repository now has a Cloudflare Workers static-assets deployment path. Netl
 7. Deploy the branch preview and test the checks below. Do not switch public production links until acceptance passes.
 8. After approval, set the production branch to `main` and merge the migration PR.
 
+## Verification log — 2026-12-06
+
+The following checks were run against the Cloudflare preview Worker using synthetic data only:
+
+- [x] Cleaning page returned HTTP 200 and served its form HTML.
+- [x] A valid synthetic POST reached Make, Google Sheets, Claude, and Gmail.
+- [x] Replaying the same request ID was stopped by Make before a second Sheets row or Gmail notification.
+- [x] Invalid email, ZIP, phone, and missing contact consent returned HTTP 400.
+- [ ] Honeypot endpoint behavior, oversized request, malformed JSON, rate limiting, and missing-secret behavior still need endpoint-level verification.
+- [ ] Browser-based form submission has not yet been performed; the page and API were checked separately.
+
+The preview Worker currently reports `has_assets: false`; its tested preview deployment embeds the website files in the Worker bundle. The repository's `wrangler.toml` describes the intended Workers Static Assets deployment, but that deployment path still needs to be deployed and verified before production.
+
+The main Cleaning Lead Intake scenario and internal test helper were left inactive after the tests. The test row and test notification are synthetic and must not be treated as a customer lead.
+
 ## Acceptance checklist
 
 - [ ] Cleaning and HVAC static pages load, including their CSS and configuration scripts.

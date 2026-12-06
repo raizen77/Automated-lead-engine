@@ -30,6 +30,7 @@ const request = (body, options = {}) => new Request(
 const env = (overrides = {}) => ({
   CLEANING_MAKE_WEBHOOK_URL: "https://make.example/webhook",
   LEAD_INTAKE_ENABLED: "true",
+  LEAD_RATE_LIMITER: { limit: async () => ({ success: true }) },
   ASSETS: { fetch: async () => new Response("asset") },
   ...overrides
 });
@@ -192,6 +193,14 @@ test("keeps valid lead intake disabled unless the environment explicitly enables
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("fails closed when the rate limiter binding is missing", async () => {
+  const response = await worker.fetch(
+    request(JSON.stringify(validPayload())),
+    env({ LEAD_RATE_LIMITER: undefined })
+  );
+  assert.equal(response.status, 503);
 });
 
 test("fails closed when the rate limiter is unavailable", async () => {

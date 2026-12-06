@@ -9,8 +9,8 @@ Current working branch: `migration/cloudflare-primary`
 - Cleaning submissions use `POST /api/cleaning-lead` on the same origin.
 - The Worker validates the request and forwards valid leads to the private Make webhook only when `LEAD_INTAKE_ENABLED` is exactly `"true"`.
 - Both Wrangler configs set `LEAD_INTAKE_ENABLED = "false"` by default. The deployed preview currently has the flag false; do not queue preview requests while the new Make scenario is inactive.
-- `CLEANING_MAKE_WEBHOOK_URL` is a Cloudflare secret binding and has been rotated to the new Make candidate scenario webhook (scenario 7327248). Never reveal or commit its value.
-- The new candidate Make scenario is inactive pending a controlled end-to-end acceptance test; the older scenario 7317163 is disabled after blueprint validation failures and must not be reactivated.
+- `CLEANING_MAKE_WEBHOOK_URL` is a Cloudflare secret binding. Its current value still points to the previous failed Make candidate; do not assume it points to the latest router scenario. Never reveal or commit its value.
+- The latest candidate is `Cleaning Lead Intake — V1 Router Build` (Make scenario 7327269), currently inactive pending direct acceptance testing. Older Make scenarios 7317163 and 7327248 are disabled after blueprint-validation failures and must not be reactivated.
 - `LEAD_RATE_LIMITER` is configured for 10 requests per 60 seconds per IP key. Cloudflare documents this as approximate and location-dependent, not a strict global limit.
 - Make checks the request ID, routes existing IDs to an explicit duplicate response, and routes new leads through Google Sheets (RAW), escaped Gmail notification, Data Store key creation and a final explicit completion response.
 - The Worker requires JSON `{ok:true,created:true}` or `{ok:true,duplicate:true}` from Make. A generic `200 Accepted` is rejected as unconfirmed processing.

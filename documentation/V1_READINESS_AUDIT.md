@@ -110,3 +110,16 @@ These are the main remaining reliability risks. They require controlled failure 
 - Do not use real customer data for acceptance tests.
 - Never describe a webhook HTTP 200 as proof that Sheets and Gmail processing completed.
 - Do not call this client-production-ready until the P0 and client-specific P1 checks are complete.
+
+
+## Live-state addendum — 2026-12-06
+
+This addendum supersedes earlier Make workflow descriptions in this document where they conflict with the current inspected scenario.
+
+- Make scenario: `Main Lead Automation System` (ID 7327269), currently inactive.
+- Inspected modules: webhook → Data Store duplicate lookup → Google Sheets (new requests) → Data Store registration → Claude summary → Gmail notification.
+- Claude summary has an error handler intended to skip AI enrichment if Claude fails.
+- Google Sheets and Gmail connections currently report healthy; incomplete executions: 0.
+- The current inspected module list does **not** include a final Webhook Response module. Cloudflare requires an explicit JSON completion acknowledgement, so the Worker/Make response contract is not yet verified and the scenario must remain inactive.
+- Netlify is disconnected from GitHub and the legacy Netlify config/function files have been removed from this branch.
+- The latest GitHub Actions CI run for the current PR head completed successfully. This verifies code checks, not the live Make response contract or production readiness.

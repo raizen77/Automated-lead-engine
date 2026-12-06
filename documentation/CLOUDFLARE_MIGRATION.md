@@ -10,13 +10,12 @@ Current working branch: `migration/cloudflare-primary`
 - The Worker validates the request and forwards valid leads to the private Make webhook only when `LEAD_INTAKE_ENABLED` is exactly `"true"`.
 - Both Wrangler configs set `LEAD_INTAKE_ENABLED = "false"` by default. The deployed preview currently has the flag false; do not queue preview requests while the new Make scenario is inactive.
 - `CLEANING_MAKE_WEBHOOK_URL` is a Cloudflare secret binding. Its current value still points to the previous failed Make candidate; do not assume it points to the latest router scenario. Never reveal or commit its value.
-- The latest candidate is `Cleaning Lead Intake — V1 Router Build` (Make scenario 7327269), currently inactive pending direct acceptance testing. Older Make scenarios 7317163 and 7327248 are disabled after blueprint-validation failures and must not be reactivated.
 - `LEAD_RATE_LIMITER` is configured for 10 requests per 60 seconds per IP key. Cloudflare documents this as approximate and location-dependent, not a strict global limit.
 - The current Make scenario is `Main Lead Automation System` (ID 7327269). Its inspected module order is webhook → Data Store duplicate lookup → Google Sheets row (new leads only) → Data Store idempotency registration → Claude summary → Gmail notification. Claude has an error handler configured to skip the summary if unavailable.
 - The scenario is currently inactive and has zero incomplete executions. Google Sheets and Gmail connections report healthy.
 - **Merge blocker:** the inspected scenario does not currently contain a final `Webhook Response` module. The Cloudflare Worker expects an explicit JSON completion acknowledgement (`created:true` or `duplicate:true`) and rejects a generic `200 Accepted`. Do not enable intake until this response contract is fixed and tested.
 - The rate-limit binding is mandatory: a missing binding or runtime failure returns HTTP 503 instead of silently bypassing protection.
-- AI enrichment is not in the core V1 path.
+- Claude AI summary is currently included after Data Store registration and before Gmail notification; its error handler is configured to skip the AI step if unavailable.
 
 ## Cloudflare environments
 
@@ -46,7 +45,7 @@ For a real client launch, the instant-webhook scenario must be active whenever t
 
 ## Known reliability limits
 
-The Make flow is not an atomic transaction across Google Sheets, Gmail and the Data Store. The current new-lead order is Sheet row → Gmail alert → Data Store key → completion response. If Gmail fails, no key is written; a retry can create a second Sheet row before the alert succeeds. If Gmail succeeds but the Data Store key write fails, a retry can create a duplicate row and email. The request ID is stored in the Sheet and included in the email to support manual deduplication. This is a known P0 recovery gap, not an atomic exactly-once guarantee.
+The Make flow is not an atomic transaction across Google Sheets, Gmail and the Data Store. The inspected Make order is Sheet row → Data Store key → Claude summary → Gmail alert. If Gmail fails after the key is recorded, a customer retry may be suppressed as a duplicate and the staff notification needs manual recovery. The workflow is not an atomic transaction or an exactly-once guarantee.
 
 The Worker waits up to 10 seconds for Make's final response. A timeout can occur while Make is still processing; the persistent browser request ID allows a retry to be recognized as a duplicate after the first run finishes. The Worker rejects Make's generic `200 Accepted` response, but a timeout still requires the customer to retry or the operator to investigate the Make execution.
 

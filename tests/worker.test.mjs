@@ -73,6 +73,19 @@ test("acknowledges honeypot submissions without forwarding to Make", async () =>
   }
 });
 
+test("rejects a missing request ID without forwarding to Make", async () => {
+  const originalFetch = globalThis.fetch;
+  let forwarded = false;
+  globalThis.fetch = async () => { forwarded = true; return new Response("ok"); };
+  try {
+    const response = await worker.fetch(request(JSON.stringify(validPayload({ request_id: "" }))), env());
+    assert.equal(response.status, 400);
+    assert.equal(forwarded, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("returns 400 for invalid lead data without forwarding to Make", async () => {
   const originalFetch = globalThis.fetch;
   let forwarded = false;

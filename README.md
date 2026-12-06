@@ -1,19 +1,25 @@
 # Automated Lead Engine
 
-Reusable lead-capture website templates and automation documentation for US small businesses.
+A lightweight lead-capture website and automation starter for US small businesses.
 
 ## V1 scope
-- **Cleaning V1:** connected preview form, Cloudflare Worker validation, Make lead processing, Google Sheets record, staff email notification and optional AI summary.
+
+- **Cleaning V1:** Cloudflare Worker validation, Make webhook processing, Google Sheets lead record, duplicate-request protection and staff email notification.
 - **HVAC:** static demo template only. It is not connected to a lead-processing workflow and must not be sold as a live automation.
+- **AI enrichment:** deliberately excluded from the core V1 path to reduce cost and failure points. It can be added later as a separate, optional workflow after the core lead path is proven.
 
 ## Hosting and deployment
-The project has migrated from Netlify to **Cloudflare Workers**. The migration branch deploys a preview Worker and static assets through GitHub Actions after CI passes.
+
+The intended hosting platform is **Cloudflare Workers with Workers Static Assets**. The migration branch deploys a preview Worker through GitHub Actions after CI passes.
 
 Preview URL: https://automated-lead-engine-preview.automated-lead-engine.workers.dev/cleaning/
 
-The preview deployment is not production. Production Worker setup, production secrets and bindings, custom domain/DNS, production acceptance tests and cutover are still separate tasks. Do not point a client domain at the preview Worker.
+Preview and production intake are **disabled by default** through `LEAD_INTAKE_ENABLED = "false"`. Enable intake only after the matching Make scenario, destination sheet, notification recipient and webhook secret have been verified together. Do not point a client domain at the preview Worker.
+
+The old Netlify configuration is legacy rollback material, not the current deployment path. Confirm the old Netlify URL is unused and disconnect its GitHub integration before removing the legacy files or project.
 
 ## Run locally
+
 From the repository root:
 
 ```bash
@@ -22,14 +28,19 @@ python -m http.server 8000
 
 Then open `http://localhost:8000/website/cleaning/` or `http://localhost:8000/website/hvac/`.
 
-## Important demo and client behavior
-The Cleaning preview form uses the Cloudflare Worker endpoint configured in `website/cleaning/config.js`. The Worker forwards valid submissions to the private Make webhook secret. The Make scenario must be active to process live submissions; if it is inactive, incoming leads will not be processed.
+The local static server does not provide the Worker API. Form submissions should remain disabled unless a local test endpoint is intentionally configured.
 
-Do not leave the shared development scenario inactive and promise live lead handling. Before a client launch, create a client-specific webhook/secret, use client-owned or explicitly authorized Sheets/Gmail connections, replace the internal notification recipient, and verify the client workflow end to end.
+## Important operating rules
+
+- A Make instant-webhook scenario must be active whenever a business expects live leads to be processed. An inactive Make webhook may queue requests; a successful webhook HTTP response is not proof that the full workflow completed.
+- Keep the shared preview intake disabled during development. Do not send valid preview submissions to the shared Make webhook while the scenario is inactive.
+- Before a client launch, create a client-specific webhook/secret, use client-owned or explicitly authorized Sheets/Gmail connections, replace the internal notification recipient, and verify the full workflow.
+- Monitor Make incomplete executions and recover failed leads. The current V1 does not have a separate durable queue or automated recovery service.
 
 ## Client customization
-Replace example contact values and descriptions with facts approved by the business. Verify service areas, qualifications, licensing statements, pricing, policies and privacy language before publishing. No testimonials, ratings, guarantees or performance claims are fabricated.
+
+Replace example business details and descriptions with facts approved by the business. Verify service areas, qualifications, licensing statements, pricing, policies and privacy language before publishing. No testimonials, ratings, guarantees or performance claims are fabricated.
 
 Never commit webhook URLs, API keys, credentials or customer lead data to this repository.
 
-See [installation guide](documentation/installation-guide.md), [automation blueprint](automation/README.md), [form setup guide](forms/README.md) and [V1 readiness audit](documentation/V1_READINESS_AUDIT.md).
+See [installation guide](documentation/installation-guide.md), [automation blueprint](automation/README.md), [form setup guide](forms/README.md), [Cloudflare migration notes](documentation/CLOUDFLARE_MIGRATION.md) and [V1 readiness audit](documentation/V1_READINESS_AUDIT.md).

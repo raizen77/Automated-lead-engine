@@ -21,9 +21,9 @@ jobs:
         with:
           node-version: 22
       - name: Validate and package Cloudflare Worker and static assets
-        run: npx --yes wrangler deploy --dry-run
+        run: npx --yes wrangler@4.171.0 deploy --dry-run
       - name: Validate preview deployment configuration
-        run: npx --yes wrangler deploy --config wrangler.preview.toml --dry-run
+        run: npx --yes wrangler@4.171.0 deploy --config wrangler.preview.toml --dry-run
       - name: Test cleaning lead validation and Worker handler
         run: node --test tests/*.test.mjs
       - uses: actions/setup-python@v5
@@ -38,9 +38,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Deploy preview Worker and static assets to Cloudflare
-        uses: cloudflare/wrangler-action@v3
+      - uses: actions/setup-node@v4
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: df6846b4bee33cb09e52d0bb69109f57
-          command: deploy --config wrangler.preview.toml
+          node-version: 22
+      - name: Deploy preview Worker and static assets to Cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --yes wrangler@4.171.0 deploy --config wrangler.preview.toml

@@ -22,8 +22,9 @@ Branch: `migration/cloudflare-primary`
 - [ ] Confirm the deployed preview serves the cleaning and HVAC pages, configuration JS, shared JS and CSS from Workers Static Assets.
 - [ ] Run deployed endpoint checks for malformed JSON, oversized bodies, honeypot acknowledgement and rate limiting. CI now performs these checks after each preview deploy using invalid/synthetic requests only.
 - [ ] Perform one controlled valid lead test only after the client or operator explicitly approves it. Activate the Make intake scenario only for that test and deactivate immediately after.
-- [ ] Design and test a Make recovery path for failures after the idempotency record is claimed. Current order is: check duplicate key → claim key → Sheets row → Claude summary → Sheets update → Gmail. A downstream failure can leave a claimed key and a partially processed lead; inspect/retry the incomplete execution in Make rather than replaying the browser request blindly.
-- [ ] Verify how failed Make webhook deliveries are surfaced and who owns monitoring/retries.
+- [x] Add Make Break error handlers to the duplicate lookup, idempotency claim, Sheets insert, Claude summary, Sheets update and Gmail notification steps. Each retries up to 3 times at 5-minute intervals before leaving an incomplete execution for manual review.
+- [ ] Run a controlled synthetic failure test to verify retry timing and incomplete-execution handling. Do not activate the main webhook scenario for this test while it could receive real traffic.
+- [ ] Define who monitors and resolves Make incomplete executions. Do not replay a browser submission blindly after the idempotency key has been claimed.
 
 ### P1 — Client isolation and onboarding
 

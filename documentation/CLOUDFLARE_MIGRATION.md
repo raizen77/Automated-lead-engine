@@ -12,8 +12,9 @@ Current working branch: `migration/cloudflare-primary`
 - `CLEANING_MAKE_WEBHOOK_URL` is a Cloudflare secret binding. Its current value still points to the previous failed Make candidate; do not assume it points to the latest router scenario. Never reveal or commit its value.
 - The latest candidate is `Cleaning Lead Intake — V1 Router Build` (Make scenario 7327269), currently inactive pending direct acceptance testing. Older Make scenarios 7317163 and 7327248 are disabled after blueprint-validation failures and must not be reactivated.
 - `LEAD_RATE_LIMITER` is configured for 10 requests per 60 seconds per IP key. Cloudflare documents this as approximate and location-dependent, not a strict global limit.
-- Make checks the request ID, routes existing IDs to an explicit duplicate response, and routes new leads through Google Sheets (RAW), escaped Gmail notification, Data Store key creation and a final explicit completion response.
-- The Worker requires JSON `{ok:true,created:true}` or `{ok:true,duplicate:true}` from Make. A generic `200 Accepted` is rejected as unconfirmed processing.
+- The current Make scenario is `Main Lead Automation System` (ID 7327269). Its inspected module order is webhook → Data Store duplicate lookup → Google Sheets row (new leads only) → Data Store idempotency registration → Claude summary → Gmail notification. Claude has an error handler configured to skip the summary if unavailable.
+- The scenario is currently inactive and has zero incomplete executions. Google Sheets and Gmail connections report healthy.
+- **Merge blocker:** the inspected scenario does not currently contain a final `Webhook Response` module. The Cloudflare Worker expects an explicit JSON completion acknowledgement (`created:true` or `duplicate:true`) and rejects a generic `200 Accepted`. Do not enable intake until this response contract is fixed and tested.
 - The rate-limit binding is mandatory: a missing binding or runtime failure returns HTTP 503 instead of silently bypassing protection.
 - AI enrichment is not in the core V1 path.
 
@@ -51,7 +52,7 @@ The Worker waits up to 10 seconds for Make's final response. A timeout can occur
 
 ## Legacy Netlify
 
-Netlify is not the current deployment target. Legacy Netlify config/function files and the old Netlify project remain as rollback material while the old URL is checked. The Netlify project is still creating Deploy Previews for PR #3. Confirm the old URL is unused and disconnect the GitHub integration before removing legacy files or deleting the old project.
+Netlify has been disconnected from the GitHub repository. The repository's `netlify.toml` and `netlify/functions/cleaning-lead.mjs` have been removed. Cloudflare Workers is the sole deployment path. The external Netlify project itself is outside this repository and should remain disconnected; no Netlify deployment should be used.
 
 ## Scope
 

@@ -32,6 +32,7 @@ Current flow:
 3. If the request ID is new and required fields/consent are present, insert one row into Google Sheets using `RAW` value handling.
 4. Record the request ID in the Data Store.
 5. Send a staff email alert. Customer-controlled HTML values are passed through `escapeHTML()`.
+6. Return a final webhook response only after the core lead-write and staff-notification steps complete.
 
 AI summary generation and the follow-up row update have been removed from the core V1 path. This reduces per-lead operations and avoids an optional AI failure blocking the basic lead workflow. AI can be reconsidered later as a separate optional workflow.
 
